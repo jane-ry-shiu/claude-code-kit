@@ -108,3 +108,30 @@ test('captionAt must be top or bottom', async () => {
   writeFileSync(file, `export default { name: 'cap', site: { baseUrl: 'http://x' }, scenes: [{ title: 't', sentences: [{ say: 'ok', captionAt: 'middle' }] }] };`);
   await assert.rejects(loadScenes(file), /scene 0 sentence 0: captionAt must be 'top' or 'bottom'/);
 });
+
+test('buildCues voices a pronounce entry in place of its word while the subtitle keeps the word', () => {
+  const cues = buildCues({ pronounce: { AI: '誒哎', 9851: '九八五一' }, scenes: [{ title: 't', sentences: [
+    { say: '這是 PR 9851，AI 在下面留了一則報告。' },
+  ] }] });
+  assert.equal(cues[0].text, '這是 PR 9851，AI 在下面留了一則報告');
+  assert.equal(cues[0].spoken, '這是 PR 九八五一，誒哎 在下面留了一則報告。');
+});
+
+test('a pronounce entry for an English word does not touch longer words that contain it', () => {
+  const cues = buildCues({ pronounce: { AI: '誒哎' }, scenes: [{ title: 't', sentences: [{ say: 'MAIL 和 AIR 不變，AI 才換。' }] }] });
+  assert.equal(cues[0].spoken, 'MAIL 和 AIR 不變，誒哎 才換。');
+});
+
+test('pronounce must map words to what the voice says', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'tv-scenes-'));
+  const file = join(dir, 'pron.scenes.mjs');
+  writeFileSync(file, `export default { name: 'pron', site: { baseUrl: 'http://x' }, pronounce: { AI: '' , PR: 3 },
+    scenes: [{ title: 't', sentences: [{ say: 'ok' }] }] };`);
+  await assert.rejects(loadScenes(file), /pronounce must map each word to non-empty text/);
+});
+
+test('a pronounce entry may start with punctuation, to fix a word only where it follows that mark', () => {
+  const cues = buildCues({ pronounce: { '，AI': '，A I' }, scenes: [{ title: 't', sentences: [{ say: '請 AI 先看，AI 再改。' }] }] });
+  assert.equal(cues[0].spoken, '請 AI 先看，A I 再改。');
+  assert.equal(cues[0].text, '請 AI 先看，AI 再改');
+});

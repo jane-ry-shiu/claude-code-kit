@@ -88,6 +88,7 @@ whose purpose is to display a secret (token or key management) unless the owner 
 |---|---|
 | One idea per sentence, 繁體中文, UI labels exactly as on screen (「Kind」, 「Filter」) | The viewer matches words to the screen |
 | Write English the way it is read, split into words with capitals: `shipping backend API` not `shipping-backend-api`, `Open API` not `openapi`, `Read Me` not `README` | Subtitle = speech; the voice reads hyphens, run-together words and all-caps names oddly (owner listened: `Open API` and `Read Me` sound right) |
+| A word the voice still reads wrong (a number read as a quantity, an acronym read as one word) goes in the scene file's `pronounce`, e.g. `9851: '九八五一'`; the subtitle keeps `9851` | Subtitle = speech for the eye; only the voice needs the spelled-out form |
 | Keep the action inside the sentence that describes it | The action starts with that sentence's first cue |
 | Let long pages scroll smoothly (`page.evaluate` + `scrollTo({ behavior: 'smooth' })`) | A jump hides where the content is |
 | Keep what a sentence points at above the subtitle: scroll it up; when the page is already at its bottom, set the sentence's `captionAt: 'top'` | The subtitle covers the bottom of the frame; the viewer cannot read what is under it |
@@ -107,6 +108,7 @@ whose purpose is to display a secret (token or key management) unless the owner 
 | Pointer lands in the wrong place | `h.glide(x, y)` and `{ x, y }` targets are CSS px of the viewport (default 1600×900), not video pixels; prefer selectors |
 | A subtitle runs long or splits oddly | Shorten the sentence or add a comma where the break should go |
 | Voice and pointer out of step | The action is in the wrong sentence; move it |
+| Meijia says `AI` as one syllable (哎) right after a comma (`，AI`; a half-width comma sounds identical), though `請 AI` sounds right | `pronounce: { '，AI': '。AI' }`: voiced as a new sentence, AI sounds right (`A I` came out as 痾哎); the subtitle keeps the comma |
 | `guardLog` lists a POST the page needs to show data | It is a read endpoint: add its path pattern to `site.allowPost`, then rerun |
 | A folder in GitHub's left file tree changes the address but never opens | The tree loads folders with `POST /<owner>/<repo>/_file_tree`, a read: add `'^/<owner>/<repo>/_file_tree$'` to `site.allowPost` |
 | The page shows an error toast in the video | A needed read was blocked (see above) or the session expired (sign in again) |
