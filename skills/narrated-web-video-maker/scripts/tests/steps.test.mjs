@@ -161,6 +161,7 @@ const fakeRun = () => {
     recStart: async (n) => log.push(['recStart', n]),
     recStop: async () => { log.push(['recStop']); return { mp4: 'v.mp4', events: [] }; },
     mark: (t, dur, o) => log.push(['mark', t, o && o.at]),
+    log: (...a) => log.push(['hlog', a.join(' ')]),
   };
   return { log, page, h };
 };
@@ -254,4 +255,12 @@ test('recordCues keeps what the recording step reads, captionAt included, and dr
     { scene: 0, sentence: 0, text: '一', hold: 2, action: 'async (page, h) => {}' },
     { scene: 0, sentence: 1, text: '二', hold: 3, captionAt: 'top' },
   ]);
+});
+
+test('record step logs one progress line per cue, with the scene it belongs to', async () => {
+  const step = vm.runInNewContext(`(${recordStepSource(plan)})`, { Date });
+  const { log, page, h } = fakeRun();
+  await step(page, {}, h);
+  assert.deepEqual(log.filter((l) => l[0] === 'hlog').map((l) => l[1]),
+    ['progress record 1/3 scene 0', 'progress record 2/3 scene 0', 'progress record 3/3 scene 1']);
 });

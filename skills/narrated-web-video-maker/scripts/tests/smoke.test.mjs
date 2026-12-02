@@ -37,6 +37,8 @@ test('makes a narrated video, blocks the write and masks the token', { skip, tim
   try {
     const r = await runCli({ DEMO_URL: `http://127.0.0.1:${server.address().port}`, DEMO_MODE: 'ok' }, out);
     assert.equal(r.code, 0, r.stderr);
+    assert.match(r.stderr, /^voice 2\/2$/m, 'each voiced cue is logged');
+    assert.match(r.stderr, /^record 2\/2 scene \d+$/m, 'each recorded cue is logged');
     const mp4 = join(out, 'demo-video.mp4');
     assert.ok(existsSync(mp4));
     assert.ok(Math.abs((await ffprobe(mp4, 'v:0')) - (await ffprobe(mp4, 'a:0'))) < 0.3);

@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { voiceCue, DEFAULT_VOICE } from '../lib/voice.mjs';
+import { voiceCue, DEFAULT_VOICE, VOICE_TIMEOUT_MS } from '../lib/voice.mjs';
 import { mixArgs, markTimes } from '../lib/mix.mjs';
 
 const SINE = { command: ['ffmpeg', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'sine=d=1.5', '{out}.aiff'] };
@@ -20,6 +20,28 @@ test('voiceCue produces a 44.1 kHz mono wav and returns its length', async () =>
 test('voiceCue fails loudly when the engine fails', async () => {
   const wav = join(mkdtempSync(join(tmpdir(), 'tv-voice-')), 'c1.wav');
   await assert.rejects(voiceCue('x', wav, { command: ['false', '{out}.aiff'] }), /voice engine failed/);
+});
+
+test('voiceCue gives a hung voice engine one retry, then fails naming the time limit and the sentence', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'tv-voice-'));
+  const tries = join(dir, 'tries');
+  const hang = { command: ['sh', '-c', 'echo x >> "$2"; exec sleep 5', 'sh', '{out}.aiff', tries] };
+  const t0 = Date.now();
+  await assert.rejects(voiceCue('卡住的句子', join(dir, 'c1.wav'), hang, { timeoutMs: 300 }),
+    /voice engine gave no result within 0\.3 s, twice, for "卡住的句子"/);
+  assert.equal(readFileSync(tries, 'utf8').trim().split('\n').length, 2);
+  assert.ok(Date.now() - t0 < 3000, `took ${Date.now() - t0} ms`);
+});
+
+test('voiceCue uses the second take when the first one hangs', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'tv-voice-'));
+  const flaky = { command: ['sh', '-c', 'if [ -e "$1.tried" ]; then exec ffmpeg -loglevel error -y -f lavfi -i sine=d=1 "$1"; else touch "$1.tried"; exec sleep 5; fi', 'sh', '{out}.aiff'] };
+  const dur = await voiceCue('第二次就好', join(dir, 'c1.wav'), flaky, { timeoutMs: 1500 });
+  assert.ok(Math.abs(dur - 1) < 0.05, String(dur));
+});
+
+test('one sentence gets 30 s to be voiced by default', () => {
+  assert.equal(VOICE_TIMEOUT_MS, 30000);
 });
 
 test('the default voice is Meijia', () => {

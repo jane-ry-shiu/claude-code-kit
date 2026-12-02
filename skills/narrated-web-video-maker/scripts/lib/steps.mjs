@@ -84,6 +84,7 @@ export function recordStepSource(plan) {
   try {
     for (let i = 0; i < plan.cues.length; i += 1) {
       const c = plan.cues[i];
+      h.log('progress record ' + (i + 1) + '/' + plan.cues.length + ' scene ' + c.scene);
       h.mark(c.text, undefined, { at: c.captionAt || 'bottom' });
       const t0 = Date.now();
       if (actions[i]) {

@@ -37,7 +37,8 @@ directory whose `node_modules` has `playwright-core` — any project checkout wi
    dir voices only sentences that changed. Delete that folder to voice everything again (for example after editing a
    custom voice command's script). The run lasts as long as the video plus a few minutes, so start it as a background command and wait for it
    to finish; a foreground command's timeout would kill it halfway. It voices, records, mixes, and writes
-   `<name>.mp4`, `cues.json`, `report.json`, `frames/scene-<i>.png`.
+   `<name>.mp4`, `cues.json`, `report.json`, `frames/scene-<i>.png`. Its log has one line per cue as it goes,
+   `voice 12/93` while voicing and `record 40/120 scene 6` while recording, so the log's last line says where the run is.
 4. **Check before handing over** — every item, every time:
    - View every `frames/scene-*.png` (taken 1.5 s after each scene's first subtitle): the right page, pointer on target,
      subtitle readable and inside the frame. To check another moment, take a frame at a cue's `start` from `cues.json`:
@@ -98,6 +99,7 @@ whose purpose is to display a secret (token or key management) unless the owner 
 |---|---|
 | `no Azure Speech AZURE_SPEECH_KEY` / `Azure rejected the key or region` | Store or fix the key and region ([Azure voice](#azure-voice)), or rerun with `--voice mac` |
 | `Azure quota or rate limit reached` | Free tier: 20 requests a minute and a monthly allowance. Rerun into the same out dir (voiced sentences are cached); failing again means the month is used up: wait, or rerun with `--voice mac` |
+| `voice engine gave no result within 30 s, twice, for "…"` | The voice command hung on that sentence twice. Rerun into the same out dir: voiced sentences are cached, so only that one is voiced again |
 | `do must be an arrow function` | Actions are serialized; write `do: async (page, h) => { … }`, use only `page` and `h` |
 | `scene X sentence Y: … Timeout 30000ms exceeded` on a gesture that only points | Give pointing targets `{ timeout: 5000 }` and `.catch(() => null)`; keep the default wait only for clicks the next sentence depends on |
 | A 「按鍵：…」 label appears under the subtitle | `h.key` labels keys; press keys with `page.keyboard.press` |
