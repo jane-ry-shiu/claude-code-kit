@@ -37,7 +37,8 @@ directory whose `node_modules` has `playwright-core` — any project checkout wi
    dir voices only sentences that changed. Delete that folder to voice everything again (for example after editing a
    custom voice command's script). The run lasts as long as the video plus a few minutes, so start it as a background command and wait for it
    to finish; a foreground command's timeout would kill it halfway. It voices, records, mixes, and writes
-   `<name>.mp4`, `cues.json`, `report.json`, `frames/scene-<i>.png`.
+   `<name>.mp4`, `cues.json`, `report.json`, `frames/scene-<i>.png`. Its log has one line per cue as it goes,
+   `voice 12/93` while voicing and `record 40/120 scene 6` while recording, so the log's last line says where the run is.
 4. **Check before handing over** — every item, every time:
    - View every `frames/scene-*.png` (taken 1.5 s after each scene's first subtitle): the right page, pointer on target,
      subtitle readable and inside the frame. To check another moment, take a frame at a cue's `start` from `cues.json`:
@@ -54,7 +55,7 @@ directory whose `node_modules` has `playwright-core` — any project checkout wi
 ## Signing in
 
 `site.cookieSource` copies the site's cookies from the shared Chrome (`http://127.0.0.1:9222`, see browser-lanes)
-into a throwaway profile that is deleted when the run ends, also on failure. The agent never types a password. When
+into a throwaway profile that is deleted when the run ends, also on failure. A video that also opens another signed-in site (GitHub next to the portal) lists it in `site.alsoSignIn`. The agent never types a password. When
 the run fails with `no session for <host>: sign in …`, ask the owner to sign in to that site in the shared Chrome,
 then rerun. Sites without sign-in leave `cookieSource` out.
 
@@ -87,8 +88,11 @@ whose purpose is to display a secret (token or key management) unless the owner 
 |---|---|
 | One idea per sentence, 繁體中文, UI labels exactly as on screen (「Kind」, 「Filter」) | The viewer matches words to the screen |
 | Write English the way it is read, split into words with capitals: `shipping backend API` not `shipping-backend-api`, `Open API` not `openapi`, `Read Me` not `README` | Subtitle = speech; the voice reads hyphens, run-together words and all-caps names oddly (owner listened: `Open API` and `Read Me` sound right) |
+| A word the voice still reads wrong (a number read as a quantity, an acronym read as one word) goes in the scene file's `pronounce`, e.g. `9851: '九八五一'`; the subtitle keeps `9851` | Subtitle = speech for the eye; only the voice needs the spelled-out form |
 | Keep the action inside the sentence that describes it | The action starts with that sentence's first cue |
 | Let long pages scroll smoothly (`page.evaluate` + `scrollTo({ behavior: 'smooth' })`) | A jump hides where the content is |
+| Keep what a sentence points at above the subtitle: scroll it up; when the page is already at its bottom, set the sentence's `captionAt: 'top'` | The subtitle covers the bottom of the frame; the viewer cannot read what is under it |
+| Introduce a file or folder by finding it: open the folder it lives in, scroll the file list to it, point, then click in | A file opened straight from its URL gives the viewer no idea where it is |
 
 ## Common mistakes
 
@@ -96,6 +100,7 @@ whose purpose is to display a secret (token or key management) unless the owner 
 |---|---|
 | `no Azure Speech AZURE_SPEECH_KEY` / `Azure rejected the key or region` | Store or fix the key and region ([Azure voice](#azure-voice)), or rerun with `--voice mac` |
 | `Azure quota or rate limit reached` | Free tier: 20 requests a minute and a monthly allowance. Rerun into the same out dir (voiced sentences are cached); failing again means the month is used up: wait, or rerun with `--voice mac` |
+| `voice engine gave no result within 30 s, twice, for "…"` | The voice command hung on that sentence twice. Rerun into the same out dir: voiced sentences are cached, so only that one is voiced again |
 | `do must be an arrow function` | Actions are serialized; write `do: async (page, h) => { … }`, use only `page` and `h` |
 | `scene X sentence Y: … Timeout 30000ms exceeded` on a gesture that only points | Give pointing targets `{ timeout: 5000 }` and `.catch(() => null)`; keep the default wait only for clicks the next sentence depends on |
 | A 「按鍵：…」 label appears under the subtitle | `h.key` labels keys; press keys with `page.keyboard.press` |
@@ -103,5 +108,7 @@ whose purpose is to display a secret (token or key management) unless the owner 
 | Pointer lands in the wrong place | `h.glide(x, y)` and `{ x, y }` targets are CSS px of the viewport (default 1600×900), not video pixels; prefer selectors |
 | A subtitle runs long or splits oddly | Shorten the sentence or add a comma where the break should go |
 | Voice and pointer out of step | The action is in the wrong sentence; move it |
+| Meijia says `AI` as one syllable (哎) right after a comma (`，AI`; a half-width comma sounds identical), though `請 AI` sounds right | `pronounce: { '，AI': '。AI' }`: voiced as a new sentence, AI sounds right (`A I` came out as 痾哎); the subtitle keeps the comma |
 | `guardLog` lists a POST the page needs to show data | It is a read endpoint: add its path pattern to `site.allowPost`, then rerun |
+| A folder in GitHub's left file tree changes the address but never opens | The tree loads folders with `POST /<owner>/<repo>/_file_tree`, a read: add `'^/<owner>/<repo>/_file_tree$'` to `site.allowPost` |
 | The page shows an error toast in the video | A needed read was blocked (see above) or the session expired (sign in again) |

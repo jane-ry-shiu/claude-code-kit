@@ -12,9 +12,10 @@ import { loadScenes, buildCues } from './lib/scenes.mjs';
 import { voiceCue, durationOf, chooseVoice, describeVoice, isAzureVoice } from './lib/voice.mjs';
 import { azureCredentials } from './lib/azure-voice.mjs';
 import { holdSeconds } from './lib/guard.mjs';
-import { setupStepSource, recordStepSource } from './lib/steps.mjs';
+import { setupStepSource, recordStepSource, recordCues } from './lib/steps.mjs';
 import { mixArgs, markTimes } from './lib/mix.mjs';
 import { postStep } from './lib/harness-client.mjs';
+import { progressSince } from './lib/progress.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const HARNESS = join(here, '..', '..', 'os-screen-capture', 'scripts', 'harness.mjs');
@@ -71,6 +72,18 @@ async function stopHarness(harness, profile) {
 
 const streamDuration = async (file, stream) => parseFloat((await run('ffprobe', ['-v', 'error', '-select_streams', stream, '-show_entries', 'stream=duration', '-of', 'csv=p=0', file])).stdout.trim());
 
+/** Prints the record step's progress lines from the harness log every 2 s, so a long recording shows where it is. */
+function echoProgress(logPath) {
+  let printed = 0;
+  const tick = () => {
+    const { lines, count } = progressSince(existsSync(logPath) ? readFileSync(logPath, 'utf8') : '', printed);
+    lines.forEach((l) => console.error(l));
+    printed = count;
+  };
+  const timer = setInterval(tick, 2000);
+  return { stop: () => { clearInterval(timer); tick(); } };
+}
+
 async function recordWithHarness(sf, cues, out) {
   const port = await freePort();
   const profile = join(out, '.profile');
@@ -89,11 +102,14 @@ async function recordWithHarness(sf, cues, out) {
     await waitHarnessUp(harness, recDir, port);
     const setup = await postStep(port, setupStepSource(sf.site));
     console.error('recording', sf.name);
-    const result = await postStep(port, recordStepSource({
-      name: sf.name, baseUrl: sf.site.baseUrl, start: sf.start, secretPatterns: sf.site.secretPatterns,
-      cues: cues.map(({ scene, sentence, text, hold, action }) => ({ scene, sentence, text, hold, action })),
-    }));
-    return { ...result, guardHosts: setup.guardHosts };
+    const echo = echoProgress(join(recDir, 'harness.log'));
+    try {
+      const result = await postStep(port, recordStepSource({
+        name: sf.name, baseUrl: sf.site.baseUrl, start: sf.start, secretPatterns: sf.site.secretPatterns,
+        cues: recordCues(cues),
+      }));
+      return { ...result, guardHosts: setup.guardHosts };
+    } finally { echo.stop(); }
   } finally {
     await stopHarness(harness, profile);
     process.removeListener('SIGINT', onSignal);
@@ -131,6 +147,7 @@ export async function makeVideo(scenePath, outDir, { voice: voiceOverride } = {}
     c.wav = join(voiceDir, `c${String(i).padStart(3, '0')}.wav`);
     c.dur = await voiceCue(c.spoken, c.wav, voice, { azure, cacheDir: join(voiceDir, 'cache') });
     c.hold = holdSeconds(c.dur, c.pause);
+    console.error(`voice ${i + 1}/${cues.length}`);
   }
 
   const result = await recordWithHarness(sf, cues, out);

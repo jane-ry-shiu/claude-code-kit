@@ -8,15 +8,18 @@ An ES module whose default export describes one video. `make-video.mjs` checks i
 | `site.baseUrl` | yes | origin of the site, e.g. `https://portal.example.com` |
 | `site.cookieSource` | no | CDP URL of the signed-in shared Chrome (`http://127.0.0.1:9222`); leave out for public sites |
 | `site.cookieHost` | no | host whose sign-in cookies are copied (cookies set on it or on a parent domain, e.g. `.example.com`); default: host name of `baseUrl` |
+| `site.alsoSignIn` | no | other sites the video opens that need sign-in, as origins (`['https://github.com']`); their cookies are copied from the shared Chrome too and their writes are blocked like the main site's |
 | `site.guardHosts` | no | extra hosts (`host` or `host:port`) whose writes are blocked, e.g. an API on another host; the host of `baseUrl` is always guarded |
 | `site.allowPost` | no | regex sources of POST paths that only read (search, batch lookups); every other non-GET is blocked |
 | `site.secretPatterns` | no | extra regex sources to mask |
 | `start` | no | path opened before recording starts (default `/`) |
 | `viewport`, `scale` | no | default `1600x900`, `1.2` (a 1920×1080 video) |
 | `voice` | no | `{ engine: 'azure', name: 'zh-TW-HsiaoChenNeural', rate?: '+10%' }` (needs a key, see SKILL.md), or `{ command: [...] }` with `{text}` and `{out}` placeholders; default `say -v Meijia -r 200 -o {out}.aiff {text}`. `--voice mac` on the command line overrides it |
+| `pronounce` | no | words the voice reads wrong, mapped to what it should say instead: `{ AI: '誒哎', 9851: '九八五一' }`. Only the voice changes; subtitles keep the word. An English word or number matches only as a whole word (`AI` leaves `MAIL` alone) |
 | `scenes[].title` | yes | for your own reading; not shown |
 | `scenes[].sentences[].say` | yes | what is spoken and shown as subtitle(s) |
 | `scenes[].sentences[].do` | no | `async (page, h) => { … }` run while the sentence's first cue is spoken |
+| `scenes[].sentences[].captionAt` | no | `'top'` shows this sentence's subtitles at the top edge; use it only when what the sentence points at sits at the bottom of a page that cannot scroll further (default `'bottom'`) |
 
 `do` is sent to the recorder as source text, so it cannot use variables from the scene file, and it never calls
 `h.mark` (the subtitle is the sentence's `say`; the file is rejected if it does). Inside it use:

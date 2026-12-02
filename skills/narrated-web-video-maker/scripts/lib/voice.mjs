@@ -32,16 +32,25 @@ export async function durationOf(file) {
   return Number(stdout.trim());
 }
 
-async function produceWithCommand(text, out, voice) {
+/** How long one sentence may take to voice. `say` needs a second or two; once in a while it hangs for good. */
+export const VOICE_TIMEOUT_MS = 30000;
+
+const timedOut = (e) => e.killed && e.signal === 'SIGKILL';
+
+async function produceWithCommand(text, out, voice, timeoutMs) {
   const args = voice.command.map((a) => a.replaceAll('{out}', out).replaceAll('{text}', text));
   const produced = args.find((a) => a.startsWith(out));
   if (!produced) throw new Error('voice command must write to {out}');
-  try {
-    await run(args[0], args.slice(1));
-  } catch (e) {
-    throw new Error(`voice engine failed for "${text}": ${e.stderr || e.message}`);
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      await run(args[0], args.slice(1), { timeout: timeoutMs, killSignal: 'SIGKILL' });
+      return produced;
+    } catch (e) {
+      if (!timedOut(e)) throw new Error(`voice engine failed for "${text}": ${e.stderr || e.message}`);
+      if (attempt === 2) throw new Error(`voice engine gave no result within ${timeoutMs / 1000} s, twice, for "${text}"`);
+      console.error(`voice engine gave no result within ${timeoutMs / 1000} s; trying "${text.slice(0, 20)}" once more`);
+    }
   }
-  return produced;
 }
 
 async function produceWithAzure(text, out, voice, creds) {
@@ -56,15 +65,16 @@ const cacheKey = (text, voice) => createHash('sha256').update(JSON.stringify({ v
 /**
  * Voices one cue into a 44.1 kHz mono wav at `wavPath`; resolves to its length in seconds.
  * `azure` carries the credentials an azure voice needs; with `cacheDir`, the same voice and text are voiced once.
+ * A voice command that gives nothing within `timeoutMs` is killed and run once more, then the cue fails.
  */
-export async function voiceCue(text, wavPath, voice = DEFAULT_VOICE, { azure, cacheDir } = {}) {
+export async function voiceCue(text, wavPath, voice = DEFAULT_VOICE, { azure, cacheDir, timeoutMs = VOICE_TIMEOUT_MS } = {}) {
   const cached = cacheDir && join(cacheDir, `${cacheKey(text, voice)}.wav`);
   if (cached && existsSync(cached)) {
     copyFileSync(cached, wavPath);
     return durationOf(wavPath);
   }
   const out = wavPath.replace(/\.wav$/, '') + '.src';
-  const produced = isAzureVoice(voice) ? await produceWithAzure(text, out, voice, azure) : await produceWithCommand(text, out, voice);
+  const produced = isAzureVoice(voice) ? await produceWithAzure(text, out, voice, azure) : await produceWithCommand(text, out, voice, timeoutMs);
   await run('ffmpeg', ['-loglevel', 'error', '-y', '-i', produced, '-ar', '44100', '-ac', '1', wavPath]);
   rmSync(produced, { force: true });
   if (cached) {

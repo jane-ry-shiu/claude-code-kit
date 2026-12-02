@@ -86,3 +86,52 @@ test('a voice that is neither azure nor a command is rejected', async () => {
   await assert.rejects(loadScenes(writeScene(`{ engine: 'azure', name: 'zh-TW-HsiaoChenNeural', rate: 10 }`)), /voice\.rate must be a string/);
   await assert.rejects(loadScenes(writeScene(`{ command: ['say', 'hi'] }`)), /voice\.command must be an array of strings that writes to \{out\}/);
 });
+
+test('alsoSignIn must be a list of site URLs', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'tv-scenes-'));
+  const file = join(dir, 'signin.scenes.mjs');
+  writeFileSync(file, `export default { name: 'signin', site: { baseUrl: 'http://x', alsoSignIn: ['github.com'] },
+    scenes: [{ title: 't', sentences: [{ say: 'ok' }] }] };`);
+  await assert.rejects(loadScenes(file), /site\.alsoSignIn must be a list of site URLs \(https:\/\/host\)/);
+});
+
+test('buildCues gives every cue of a sentence that sentence\'s caption position', () => {
+  const long = '點進 Shipping Backend API 之後，About 卡片會告訴你它屬於哪個系統，由哪個團隊負責，往下捲還可以看到誰提供這支 API，又有誰在使用它。';
+  const cues = buildCues({ scenes: [{ title: 't', sentences: [{ say: long, captionAt: 'top' }, { say: '下一句。' }] }] });
+  assert.ok(cues.filter((c) => c.sentence === 0).every((c) => c.captionAt === 'top'));
+  assert.equal(cues.at(-1).captionAt, undefined);
+});
+
+test('captionAt must be top or bottom', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'tv-scenes-'));
+  const file = join(dir, 'cap.scenes.mjs');
+  writeFileSync(file, `export default { name: 'cap', site: { baseUrl: 'http://x' }, scenes: [{ title: 't', sentences: [{ say: 'ok', captionAt: 'middle' }] }] };`);
+  await assert.rejects(loadScenes(file), /scene 0 sentence 0: captionAt must be 'top' or 'bottom'/);
+});
+
+test('buildCues voices a pronounce entry in place of its word while the subtitle keeps the word', () => {
+  const cues = buildCues({ pronounce: { AI: '誒哎', 9851: '九八五一' }, scenes: [{ title: 't', sentences: [
+    { say: '這是 PR 9851，AI 在下面留了一則報告。' },
+  ] }] });
+  assert.equal(cues[0].text, '這是 PR 9851，AI 在下面留了一則報告');
+  assert.equal(cues[0].spoken, '這是 PR 九八五一，誒哎 在下面留了一則報告。');
+});
+
+test('a pronounce entry for an English word does not touch longer words that contain it', () => {
+  const cues = buildCues({ pronounce: { AI: '誒哎' }, scenes: [{ title: 't', sentences: [{ say: 'MAIL 和 AIR 不變，AI 才換。' }] }] });
+  assert.equal(cues[0].spoken, 'MAIL 和 AIR 不變，誒哎 才換。');
+});
+
+test('pronounce must map words to what the voice says', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'tv-scenes-'));
+  const file = join(dir, 'pron.scenes.mjs');
+  writeFileSync(file, `export default { name: 'pron', site: { baseUrl: 'http://x' }, pronounce: { AI: '' , PR: 3 },
+    scenes: [{ title: 't', sentences: [{ say: 'ok' }] }] };`);
+  await assert.rejects(loadScenes(file), /pronounce must map each word to non-empty text/);
+});
+
+test('a pronounce entry may start with punctuation, to fix a word only where it follows that mark', () => {
+  const cues = buildCues({ pronounce: { '，AI': '，A I' }, scenes: [{ title: 't', sentences: [{ say: '請 AI 先看，AI 再改。' }] }] });
+  assert.equal(cues[0].spoken, '請 AI 先看，A I 再改。');
+  assert.equal(cues[0].text, '請 AI 先看，AI 再改');
+});
