@@ -59,7 +59,7 @@ Three effects help the viewer find the subject on a busy screen; each is one cal
 
 | Effect | For | Stays until |
 |---|---|---|
-| Highlighter `h.highlight` | exact lines or rows a sentence names | a clear call, another highlighter or spotlight, or the next scene (each fades out over 300 ms); any scroll or navigation (at once) |
+| Highlighter `h.highlight` | exact lines or rows a sentence names | a clear call, another highlighter or spotlight, or the next scene (the highlighter wipes away to its left edge over 400 ms, the spotlight fades out over 300 ms); any scroll or navigation (at once) |
 | Spotlight `h.spotlight` | a large region the sentence describes as a whole | the same |
 | Laser `h.laser.*` | presentation slides only | `h.laser.off()` — not cleared by scene ends or scrolls |
 

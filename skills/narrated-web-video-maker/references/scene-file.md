@@ -51,7 +51,7 @@ a selector matches gets a mark and the call waits for all the swipes, so use exa
   per side `{ top, right, bottom, left }`; sides you leave out keep 8.
   `await h.spotlight(Array.from({ length: 11 }, (_, i) => '#LC' + (13 + i)), { text: true, pad: { left: 95 } })` —
   lines 13 to 23; `left: 95` takes in GitHub's line numbers.
-- `h.clearEffects()` — fades the highlighter or spotlight out over 300 ms and returns after the fade (the script's
+- `h.clearEffects()` — wipes the highlighter away (it shrinks back to its left edge over 400 ms) or fades the spotlight out (300 ms) and returns after the exit (the script's
   「（收掉螢光筆）」). They go the same way on a new highlight or spotlight and at the start of the next scene (not the
   first); a scroll or navigation removes them at once. The laser is unaffected. A target that never becomes visible, or has no text to mark, throws and fails the run.
 - `h.laser.on(target)` — dot glides there, then the laser takes over. `h.laser.move(target, { speed, trail })` (speed in

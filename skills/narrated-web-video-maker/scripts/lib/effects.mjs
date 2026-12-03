@@ -4,9 +4,9 @@
 
 export const EFFECTS = {
   z: 2147483000,
-  highlight: { fill: 'rgba(110,231,120,0.3)', blend: 'multiply', radius: 4, padX: 5, padY: 2, swipeMs: 500, staggerMs: 250 },
+  highlight: { fill: 'rgba(110,231,120,0.3)', blend: 'multiply', radius: 4, padX: 5, padY: 2, swipeMs: 500, staggerMs: 250, unswipeMs: 400 },
   spotlight: { pad: 8, dim: 'rgba(0,0,0,0.55)', radius: 10, outline: '3px solid rgba(255,255,255,0.95)', fadeMs: 450 },
-  fadeOutMs: 300, // marks fade to nothing over this long when cleared or replaced; a real scroll removes them at once
+  fadeOutMs: 300, // the spotlight fades to nothing over this long when cleared or replaced (the highlighter wipes away over highlight.unswipeMs); a real scroll removes both at once
   viewportInset: 6,
   scrollThreshold: 2,
   waitMs: 5000,
@@ -112,6 +112,7 @@ function pageDraw(a) {
   const add = (style) => {
     const d = document.createElement('div');
     d.className = '__fx';
+    d.dataset.fx = a.kind;
     Object.assign(d.style, { position: 'fixed', pointerEvents: 'none', zIndex: Z, ...style });
     document.body.appendChild(d);
     return d;
@@ -134,22 +135,32 @@ function pageDraw(a) {
   }
 }
 
-/** Start fading out every mark not already fading (class __fx-out) and remove each when its fade is over. The
- *  transition is replaced, so a swipe still running does not swallow the fade. Resolves true if any mark is left. */
-function pageFade(ms) {
-  const marks = [...document.querySelectorAll('.__fx:not(.__fx-out)')];
-  for (const n of marks) {
+/** Start the exit of every mark not already leaving (class __fx-out) and remove each when it is over: a highlighter
+ *  mark shrinks to nothing toward its left edge over `unswipeMs`, a spotlight fades over `fadeMs`. The transition is
+ *  replaced, so an entrance still running does not swallow the exit; a mark mid-swipe leaves from its current width.
+ *  Returns the kinds still on the page ('hl', 'spot'), leaving ones included. */
+function pageFade([fadeMs, unswipeMs]) {
+  for (const n of document.querySelectorAll('.__fx:not(.__fx-out)')) {
     n.classList.add('__fx-out');
-    void getComputedStyle(n).opacity; // settle the current style so the opacity change is transitioned
-    n.style.transition = 'opacity ' + ms + 'ms ease-out';
-    n.style.opacity = '0';
-    setTimeout(() => n.remove(), ms + 20);
+    if (n.dataset.fx === 'hl') {
+      n.style.width = getComputedStyle(n).width; // settle the current width so the shrink starts from it
+      n.style.transition = 'none';
+      void n.offsetWidth;
+      n.style.transition = 'width ' + unswipeMs + 'ms ease-in';
+      n.style.width = '0px';
+      setTimeout(() => n.remove(), unswipeMs + 20);
+    } else {
+      void getComputedStyle(n).opacity; // settle the current style so the opacity change is transitioned
+      n.style.transition = 'opacity ' + fadeMs + 'ms ease-out';
+      n.style.opacity = '0';
+      setTimeout(() => n.remove(), fadeMs + 20);
+    }
   }
-  return document.querySelector('.__fx') !== null;
+  return [...new Set([...document.querySelectorAll('.__fx')].map((n) => n.dataset.fx))];
 }
 
-/** Remove whatever is still there (a scroll or the end of a fade may already have done it). */
-function pageRemove() { document.querySelectorAll('.__fx').forEach((n) => n.remove()); }
+/** Remove leaving marks still there (a scroll or the end of the exit may already have done it); a mark drawn since stays. */
+function pageRemove() { document.querySelectorAll('.__fx-out').forEach((n) => n.remove()); }
 
 /** Source of `(h) => { h.highlight = …; h.spotlight = …; h.clearEffects = …; }`, self-contained. */
 export function effectsInstallSource() {
@@ -177,7 +188,7 @@ export function effectsInstallSource() {
   };
   h.highlight = async (targets, { text, p = h.page } = {}) => {
     const rects = await prepare('h.highlight', targets, p, text, E.highlight.padX);
-    await p.evaluate(pageFade, E.fadeOutMs);
+    await p.evaluate(pageFade, [E.fadeOutMs, E.highlight.unswipeMs]);
     await p.evaluate(pageDraw, { kind: 'hl', rects, hl: E.highlight, z: E.z, threshold: E.scrollThreshold });
     await p.waitForTimeout(E.highlight.swipeMs + (rects.length - 1) * E.highlight.staggerMs + 50);
     return rects.map(({ x, y, w, h: hh }) => ({ x, y, w, h: hh }));
@@ -185,13 +196,14 @@ export function effectsInstallSource() {
   h.spotlight = async (targets, { text, pad = E.spotlight.pad, p = h.page } = {}) => {
     const rects = await prepare('h.spotlight', targets, p, text, 0);
     const sides = typeof pad === 'number' ? { top: pad, right: pad, bottom: pad, left: pad } : { top: E.spotlight.pad, right: E.spotlight.pad, bottom: E.spotlight.pad, left: E.spotlight.pad, ...pad };
-    await p.evaluate(pageFade, E.fadeOutMs);
+    await p.evaluate(pageFade, [E.fadeOutMs, E.highlight.unswipeMs]);
     await p.evaluate(pageDraw, { kind: 'spot', rects, sp: E.spotlight, pad: sides, z: E.z, threshold: E.scrollThreshold });
     await p.waitForTimeout(E.spotlight.fadeMs + 50);
   };
   h.clearEffects = async (p = h.page) => {
-    if (!await p.evaluate(pageFade, E.fadeOutMs)) return;
-    await p.waitForTimeout(E.fadeOutMs + 40);
+    const kinds = await p.evaluate(pageFade, [E.fadeOutMs, E.highlight.unswipeMs]);
+    if (!kinds.length) return;
+    await p.waitForTimeout(Math.max(...kinds.map((k) => (k === 'hl' ? E.highlight.unswipeMs : E.fadeOutMs))) + 40);
     await p.evaluate(pageRemove);
   };
 }`;

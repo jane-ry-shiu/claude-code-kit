@@ -190,17 +190,21 @@ for (const [name, css] of Object.entries(SCROLL_PAGES)) {
 
 const opacities = () => page.locator('.__fx').evaluateAll((ns) => ns.map((n) => +getComputedStyle(n).opacity));
 
-test('clearEffects fades the marks out, then removes them', { skip }, async () => {
-  assert.equal(EFFECTS.fadeOutMs, 300);
+const widths = () => page.locator('.__fx').evaluateAll((ns) => ns.map((n) => n.getBoundingClientRect().width));
+
+test('clearEffects wipes the highlighter away to its left edge, then removes it', { skip }, async () => {
+  assert.equal(EFFECTS.highlight.unswipeMs, 400);
   await h.highlight(['#l1', '#l2']);
+  const start = await widths();
   const t0 = Date.now();
   const cleared = h.clearEffects();
-  await page.waitForTimeout(100);
-  const mid = await opacities();
+  await page.waitForTimeout(150);
+  const mid = await widths();
   assert.equal(mid.length, 2, 'still there shortly after the clear starts');
-  assert.ok(mid.every((o) => o > 0 && o < 1), `fading: ${mid}`);
+  mid.forEach((w, i) => assert.ok(w > 0 && w < start[i] - 1, `narrowing: ${w} vs ${start[i]}`));
+  assert.ok((await opacities()).every((o) => o === 1), 'no opacity fade for the highlighter');
   await cleared;
-  assert.ok(Date.now() - t0 >= EFFECTS.fadeOutMs - 20, 'resolves after the fade');
+  assert.ok(Date.now() - t0 >= EFFECTS.highlight.unswipeMs - 20, 'resolves after the wipe');
   assert.equal(await count(), 0);
 });
 
@@ -230,14 +234,34 @@ test('a new effect fades the old one out while it draws', { skip }, async () => 
   assert.equal(await count(), 1);
 });
 
-test('a mark that is already fading is not taken again by a later clear', { skip }, async () => {
+test('a mark that is already leaving is not taken again by a later clear', { skip }, async () => {
   await h.highlight('#l1');
-  await h.highlight('#l2', { text: true }).catch(() => null);
+  const t0 = Date.now();
+  const first = h.clearEffects();
+  await page.waitForTimeout(100);
+  const w1 = (await widths())[0];
+  await page.evaluate(() => { window.__leaving = document.querySelector('.__fx').getAnimations()[0]; });
   const second = h.clearEffects();
-  await page.waitForTimeout(50);
-  await h.clearEffects();
+  await page.waitForTimeout(100);
+  const w2 = (await widths())[0];
+  assert.ok(w2 < w1, `keeps narrowing: ${w2} < ${w1}`);
+  assert.ok(await page.evaluate(() => document.querySelector('.__fx').getAnimations()[0] === window.__leaving), 'same exit animation, not restarted');
+  await first;
+  assert.ok(Date.now() - t0 < EFFECTS.highlight.unswipeMs + 200);
+  assert.equal(await count(), 0, 'gone by the original deadline');
   await second;
-  assert.equal(await count(), 0);
+});
+
+test('a new highlight drawn while the old one is leaving stays intact', { skip }, async () => {
+  await h.highlight('#l1');
+  const cleared = h.clearEffects();
+  await page.waitForTimeout(100);
+  await h.highlight('#l2');
+  await cleared;
+  assert.equal(await count(), 1);
+  const [w] = await widths();
+  assert.ok(w > 20, `new mark kept its width: ${w}`);
+  assert.deepEqual(await opacities(), [1]);
 });
 
 test('a real scroll removes fading marks at once', { skip }, async () => {
@@ -246,6 +270,6 @@ test('a real scroll removes fading marks at once', { skip }, async () => {
   await page.waitForTimeout(80);
   await page.evaluate(() => window.scrollBy(0, 200));
   await page.waitForTimeout(60);
-  assert.equal(await count(), 0, 'gone long before the 300 ms fade ends');
+  assert.equal(await count(), 0, 'gone long before the wipe ends');
   await cleared;
 });
