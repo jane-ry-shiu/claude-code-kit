@@ -52,14 +52,25 @@ test('laserAt rests on the on point with no trail before any path', () => {
   const s = laserAt([{ type: 'laser-on', t: 0, x: 5, y: 6 }], 1, opts);
   assert.deepEqual(s, { x: 5, y: 6, alpha: 1, trail: [], ripples: [] });
 });
-test('laserAt follows a path and keeps only the last 0.8 s of trail', () => {
+test('laserAt follows a path and keeps only the last 0.15 s of trail', () => {
   const pts = linePath({ x: 0, y: 0 }, { x: 1300, y: 0 });
   const ev = [{ type: 'laser-on', t: 0, x: 0, y: 0 }, { type: 'laser-path', t: 1, pts, trail: true }];
   const s = laserAt(ev, 2, opts);
   assert.equal(s.x, 1300); assert.equal(s.alpha, 1);
-  assert.ok(s.trail.every((q) => q.a > 0 && q.a <= 1) && s.trail[0].x >= 1300 * 0.2 - 21);
+  assert.ok(s.trail.every((q) => q.a > 0 && q.a <= 1) && s.trail[0].x >= 1300 - 1300 * LASER.trail.fade - 21);
   assert.equal(s.trail.at(-1).a, 1);
   assert.deepEqual(laserAt([...ev.slice(0, 1), { ...ev[1], trail: false }], 1.5, opts).trail, []);
+});
+test('the trail window is 0.15 s, so its length follows speed', () => {
+  assert.equal(LASER.trail.fade, 0.15);
+  const span = (speed) => {
+    const pts = linePath({ x: 0, y: 0 }, { x: 1300, y: 0 }, speed);
+    const ev = [{ type: 'laser-on', t: 0, x: 0, y: 0 }, { type: 'laser-path', t: 1, pts, trail: true }];
+    const s = laserAt(ev, 1 + 0.5 * (pts.length - 1) * LASER.step, opts);
+    return s.trail.at(-1).x - s.trail[0].x;
+  };
+  assert.ok(span(1300) <= 1300 * 0.15 + 1e-6 && span(1300) > 150, `fast ${span(1300)}`);
+  assert.ok(span(200) <= 200 * 0.15 + 1e-6, `slow ${span(200)}`);
 });
 test('laserAt interpolates the head between path points', () => {
   const pts = [{ x: 0, y: 0 }, { x: 10, y: 0 }];

@@ -75,17 +75,17 @@ export async function draw({ jpg, w, h, spec, cssW, P, RP, L, LZ }) {
   const cv = new OffscreenCanvas(W, H);
   const g = cv.getContext('2d');
   if (img) g.drawImage(img, 0, 0);
-  const ring = (rp, rgb) => {
+  const ring = (rp, rgb, r0) => {
     const e = 1 - (1 - rp.k) ** 2; // ease-out
     g.strokeStyle = `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${RP.alpha * (1 - rp.k)})`;
     g.lineWidth = RP.width * sc;
-    g.beginPath(); g.arc(rp.x * sc, rp.y * sc, P.r * (1 + (RP.grow - 1) * e) * sc, 0, Math.PI * 2); g.stroke();
+    g.beginPath(); g.arc(rp.x * sc, rp.y * sc, r0 * (1 + (RP.grow - 1) * e) * sc, 0, Math.PI * 2); g.stroke();
   };
   if (!spec.hidden) {
     const mix = P.idle.map((v, i) => v + (P.press[i] - v) * spec.press);
     g.fillStyle = `rgba(${Math.round(mix[0])},${Math.round(mix[1])},${Math.round(mix[2])},${mix[3]})`;
     g.beginPath(); g.arc(spec.x * sc, spec.y * sc, P.r * sc, 0, Math.PI * 2); g.fill();
-    for (const rp of spec.ripples) ring(rp, P.idle);
+    for (const rp of spec.ripples) ring(rp, P.idle, P.r);
   }
   if (spec.laser) {
     const lz = spec.laser, T = LZ.trail;
@@ -110,7 +110,7 @@ export async function draw({ jpg, w, h, spec, cssW, P, RP, L, LZ }) {
     for (const [o, c] of LZ.stops) gr.addColorStop(o, `rgba(${c[0]},${c[1]},${c[2]},${Math.round(c[3] * lz.alpha * 1000) / 1000})`);
     g.fillStyle = gr;
     g.beginPath(); g.arc(lz.x * sc, lz.y * sc, LZ.r * sc, 0, Math.PI * 2); g.fill();
-    for (const rp of lz.ripples) ring(rp, LZ.rippleRgb);
+    for (const rp of lz.ripples) ring(rp, LZ.rippleRgb, LZ.ripple.r);
   }
   g.font = `500 ${L.size * sc}px -apple-system, 'PingFang TC', system-ui, sans-serif`;
   g.textBaseline = 'middle';

@@ -8,8 +8,10 @@ export const LASER = {
   // trail: seconds it lasts; opaque rgb on its own layer, line width w0 + w1 * a (0.5 + 3a) where a = 1 - age / fade
   // (a thin tail, not a translucent one: overlapping translucent segments made beads); laid on the frame at `alpha`
   // with a `glow` px blur of glowRgba
-  trail: { fade: 0.8, rgb: [235, 0, 0], w0: 0.5, w1: 3, alpha: 0.5, glow: 5, glowRgba: [255, 0, 0, 0.6] },
+  trail: { fade: 0.15, rgb: [235, 0, 0], w0: 0.5, w1: 3, alpha: 0.5, glow: 5, glowRgba: [255, 0, 0, 0.6] },
+  // the trail is a window of time, so its length follows speed (1300 px/s leaves about 195 px, a slow move a short one)
   rippleRgb: [235, 35, 35],
+  ripple: { r: 7.2 }, // starting radius of the click ring; it grows by RIPPLE.grow, so its largest is half the dot's
   onPause: 0.3, // seconds the dot rests at the point before it turns into the laser
   offFade: 0.5,
   step: 0.016, // seconds between path points

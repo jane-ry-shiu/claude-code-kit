@@ -122,6 +122,19 @@ test('a laser click draws a red ripple, not a yellow one', async () => {
   assert.ok(strokes[0][1].startsWith('rgba(235,35,35,'));
 });
 
+test('the laser click ripple grows to about half the size of the dot ripple', async () => {
+  const maxR = async (laser, spec) => {
+    made = 0;
+    await draw({ jpg: null, w: W, h: H, cssW, spec, P: POINTER, RP: RIPPLE, L: LABEL, LZ: LASER });
+    return Math.max(...ctx.calls.filter((c) => c[0] === 'arc').map((c) => c[3]));
+  };
+  const end = { x: 9, y: 9, k: 1 };
+  const laserMax = await maxR(null, { x: 10, y: 10, press: 0, ripples: [], labels: [], hidden: true, laser: { x: 5, y: 5, alpha: 1, trail: [], ripples: [end] } });
+  const dotMax = POINTER.r * RIPPLE.grow * sc;
+  assert.ok(Math.abs(laserMax - LASER.ripple.r * RIPPLE.grow * sc) < 1e-9, `${laserMax}`);
+  assert.ok(laserMax / dotMax > 0.45 && laserMax / dotMax < 0.55, `ratio ${laserMax / dotMax}`);
+});
+
 test('a trail is laid on the frame from its own layer', async () => {
   const calls = await runLaser({ x: 5, y: 5, alpha: 1, trail: [{ x: 1, y: 1, a: 0.5 }, { x: 2, y: 2, a: 1 }], ripples: [] });
   assert.equal(calls.filter((c) => c[0] === 'drawImage').length, 1);
