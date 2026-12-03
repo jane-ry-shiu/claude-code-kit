@@ -58,11 +58,13 @@ export function createLaser({ note, sleep, dot, mouse }) {
     async off() {
       if (!on) return;
       note({ type: 'laser-off' });
-      await sleep(LASER.offFade * 1000);
       const last = pos;
+      // The dot is hidden while the laser fades, so placing it now is invisible; placed after the sleep, the frames
+      // right at the end of the fade would still draw it at its old spot.
+      dot.place(last.x, last.y);
+      await sleep(LASER.offFade * 1000);
       on = false;
       pos = null;
-      dot.place(last.x, last.y);
       await mouse.move(last.x, last.y);
     },
 

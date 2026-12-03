@@ -43,8 +43,8 @@ test('off fades 500 ms, then the dot reappears where the laser ended', async () 
   await laser.off();
   assert.deepEqual(log, [
     { t: log[0].t, type: 'laser-off' },
-    { sleep: 500 },
     { dot: 'place', x: 90, y: 20 },
+    { sleep: 500 },
     { mouse: 'move', x: 90, y: 20 },
   ]);
   assert.equal(laser.isOn(), false);

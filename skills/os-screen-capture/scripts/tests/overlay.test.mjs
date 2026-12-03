@@ -8,9 +8,10 @@ class FakeCtx {
   measureText(t) { const px = parseFloat(this.font.match(/(\d+(\.\d+)?)px/)[1]); return { width: [...t].length * px }; }
   roundRect(...a) { this.calls.push(['roundRect', ...a]); }
   fillText(t, x, y) { this.calls.push(['fillText', t, x, y, this.textAlign]); }
-  beginPath() {} fill() {} save() {} restore() {} moveTo() {} lineTo() {} setTransform() {} clearRect() {}
+  fill() { this.calls.push(['fill', this.fillStyle]); }
+  beginPath() {} save() {} restore() {} moveTo() {} lineTo() {} setTransform() {} clearRect() {}
   arc(...a) { this.calls.push(['arc', ...a]); }
-  stroke() { this.calls.push(['stroke', this.strokeStyle]); }
+  stroke() { this.calls.push(['stroke', this.strokeStyle, this.lineWidth]); }
   drawImage(...a) { this.calls.push(['drawImage', ...a]); }
   createRadialGradient(...a) { const stops = []; this.calls.push(['gradient', a, stops]); return { addColorStop(o, c) { stops.push([o, c]); } }; }
 }
@@ -132,4 +133,37 @@ test('overlayAt rounds laser numbers so equal states give equal specs', () => {
   assert.equal(spec.laser.x, 1.2);
   assert.equal(spec.laser.y, 5.7);
   assert.deepEqual(spec.laser.ripples, [{ x: 3.5, y: 4.3, k: 0.2 }]);
+});
+
+test('without a laser the dot and its ripple are drawn exactly as before', async () => {
+  made = 0;
+  await draw({ jpg: null, w: W, h: H, cssW, spec: { x: 10, y: 10, press: 0, ripples: [{ x: 20, y: 30, k: 0.5 }], labels: [] }, P: POINTER, RP: RIPPLE, L: LABEL });
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`);
+  const drawn = ctx.calls.filter((c) => ['arc', 'fill', 'stroke', 'gradient', 'drawImage'].includes(c[0]));
+  assert.deepEqual(drawn.map((c) => c[0]), ['arc', 'fill', 'arc', 'stroke'], 'dot, then ripple ring; nothing else');
+  assert.deepEqual(drawn[0].slice(1, 3), [12, 12]);
+  near(drawn[0][3], 17.28); // 14.4 css px * 1.2
+  assert.deepEqual(drawn[0].slice(4), [0, Math.PI * 2]);
+  assert.equal(drawn[1][1], 'rgba(255,204,0,0.4)');
+  assert.deepEqual(drawn[2].slice(1, 3), [24, 36]);
+  near(drawn[2][3], 40.608); // 14.4 * (1 + 1.8 * 0.75) * 1.2
+  assert.equal(drawn[3][1], 'rgba(255,204,0,0.4)');
+  near(drawn[3][2], 3.6);
+});
+
+test('the dot is back at the laser end from the moment the fade ends', () => {
+  const end = { x: 1200, y: 400 };
+  const ev = [
+    { type: 'move', t: 0, x: 800, y: 400 },
+    { type: 'laser-on', t: 1, x: 800, y: 400 },
+    { type: 'laser-path', t: 1.1, pts: [{ x: 800, y: 400 }, end], trail: true },
+    { type: 'laser-off', t: 3 },
+    { type: 'move', t: 3, x: end.x, y: end.y }, // placed right after the off note
+  ];
+  for (const t of [3.2, 3 + LASER.offFade, 3 + LASER.offFade + 0.002, 3.6]) {
+    const spec = overlayAt(ev, t);
+    if (t < 3 + LASER.offFade) { assert.equal(spec.hidden, true); continue; }
+    assert.equal(spec.hidden, undefined, `t=${t}`);
+    assert.deepEqual([spec.x, spec.y], [end.x, end.y], `t=${t}`);
+  }
 });
