@@ -264,3 +264,36 @@ test('record step logs one progress line per cue, with the scene it belongs to',
   assert.deepEqual(log.filter((l) => l[0] === 'hlog').map((l) => l[1]),
     ['progress record 1/3 scene 0', 'progress record 2/3 scene 0', 'progress record 3/3 scene 1']);
 });
+
+test('setup step installs the highlighter and spotlight on h', async () => {
+  assert.match(setupStepSource(site), /h\.highlight =/);
+  const step = vm.runInNewContext(`(${setupStepSource({ ...site, cookieSource: undefined })})`, { chromium: fakeChromium([]), URL });
+  const h = { state: {} };
+  await step({}, fakeContext(), h);
+  assert.equal(typeof h.highlight, 'function');
+  assert.equal(typeof h.spotlight, 'function');
+  assert.equal(typeof h.clearEffects, 'function');
+});
+
+test('record step clears effects before the first action of every scene but the first', async () => {
+  const two = { ...plan, cues: [
+    { scene: 0, sentence: 0, text: 'a', hold: 0, action: 'async () => { h.log("act0"); }' },
+    { scene: 0, sentence: 1, text: 'b', hold: 0, action: 'async () => { h.log("act1"); }' },
+    { scene: 1, sentence: 0, text: 'c', hold: 0, action: 'async () => { h.log("act2"); }' },
+  ] };
+  const step = vm.runInNewContext(`(${recordStepSource(two)})`, { Date });
+  const { log, page, h } = fakeRun();
+  h.clearEffects = async () => { log.push(['clear']); };
+  await step(page, {}, h);
+  const seq = log.filter((l) => l[0] === 'clear' || (l[0] === 'hlog' && l[1].startsWith('act'))).map((l) => l[1] || 'clear');
+  assert.deepEqual(seq, ['act0', 'act1', 'clear', 'act2']);
+});
+
+test('record step still works when h has no clearEffects or it throws', async () => {
+  const step = vm.runInNewContext(`(${recordStepSource(plan)})`, { Date });
+  const a = fakeRun();
+  assert.equal((await step(a.page, {}, a.h)).rec.mp4, 'v.mp4');
+  const b = fakeRun();
+  b.h.clearEffects = async () => { throw new Error('page closed'); };
+  assert.equal((await step(b.page, {}, b.h)).rec.mp4, 'v.mp4');
+});

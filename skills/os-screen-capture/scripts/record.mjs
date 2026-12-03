@@ -6,6 +6,8 @@
 //   glide(x, y, p)        move the real cursor smoothly onto viewport point x,y (no click)
 //   key(key, p)           press a key in the page (Playwright) and note it on the recording
 //   mark(text, dur)       caption the recording from now until the next caption (or for `dur` seconds)
+//   laser                 not available here (a real cursor cannot be hidden): every h.laser.* throws; use
+//                         BACKGROUND=1 (record-bg.mjs)
 //   recStart(name, opts)  start recording the display; the stream lives in its own tab, so the page under test may
 //                         navigate or reload freely
 //   recStop()             stop, upload, crop to the browser, draw the pointer circle and key/caption labels
@@ -23,6 +25,12 @@ import { GAP, LABEL, POINTER, RIPPLE, draw, overlayAt, pipeFrames } from './over
 export const recorderPage = `<!doctype html><meta charset="utf-8"><title>recorder</title>
 <body style="margin:0;background:#111;color:#ccc;font:14px system-ui;display:grid;place-items:center;height:100vh">
 recorder — leave this tab in the background</body>`;
+
+// Foreground has a real OS cursor that cannot be hidden, so there is no laser here; each method says so.
+export const foregroundLaser = () => {
+  const refuse = () => { throw new Error('h.laser needs background recording (BACKGROUND=1): a real cursor cannot be hidden'); };
+  return { on: refuse, move: refuse, underline: refuse, circle: refuse, off: refuse };
+};
 
 export function installRecording(h, { context, env, OUT, run, sleep, log }) {
   const port = env.EVAL_PORT || '9484';
@@ -84,6 +92,7 @@ export function installRecording(h, { context, env, OUT, run, sleep, log }) {
 
   h.key = async (key, p = h.page) => { await waitGap(); await h.front(p); note({ type: 'key', text: key }); await p.keyboard.press(key); await sleep(250); done(); };
   h.mark = (text, dur, { at = 'bottom' } = {}) => note({ type: 'mark', text, dur, at });
+  h.laser = foregroundLaser();
 
   h.recStart = async (name, { p = h.page, crop = 'viewport', fps = 30, kbps = 8000 } = {}) => {
     if (rec.active) throw new Error(`already recording ${rec.active.name}`);

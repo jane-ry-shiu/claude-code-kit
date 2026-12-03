@@ -2,6 +2,8 @@
 // press and sends out a ripple from the click point, plus key and caption labels. Events are
 // { type: 'move' | 'click' | 'key' | 'mark', t, x, y, text, dur } with t in seconds on any one clock and x, y in CSS px
 // of the video frame.
+import { laserAt } from './laser-model.mjs';
+
 export const POINTER = { r: 14.4, idle: [255, 204, 0, 0.4], press: [255, 204, 0, 0.55], hold: 0.12, fade: 0.3 };
 export const RIPPLE = { dur: 0.5, grow: 2.8, width: 3, alpha: 0.8 }; // ring from r to r * grow, fading out
 // key: minimum seconds shown; size/height/padX/bottom/gap in CSS px (bottom: caption box to the video's bottom edge,
@@ -48,29 +50,67 @@ const labelsAt = (events, t) => events
   .filter((e) => (e.type === 'key' || e.type === 'mark') && t >= e.t && t < labelEnd(events, e))
   .map((e) => (e.type === 'key' ? { kind: 'key', text: `${LABEL.keyPrefix}${e.text}` } : { kind: 'mark', text: e.text, at: e.at === 'top' ? 'top' : 'bottom' }));
 
-// Everything drawn at time t; equal specs draw equal overlays, so callers hold a frame while its spec repeats.
+const r1 = (v) => +v.toFixed(1);
+const r2 = (v) => +v.toFixed(2);
+const roundLaser = (l) => ({
+  x: r1(l.x), y: r1(l.y), alpha: r2(l.alpha),
+  trail: l.trail.map((p) => ({ x: r1(p.x), y: r1(p.y), a: r2(p.a) })),
+  ripples: l.ripples.map((p) => ({ x: r1(p.x), y: r1(p.y), k: r2(p.k) })),
+});
+
+// Everything drawn at time t (while the laser is on, the dot is hidden and `laser` carries the laser); equal specs draw equal overlays, so callers hold a frame while its spec repeats.
 export const overlayAt = (events, t, { motion = 'glide' } = {}) => {
   const pt = pointerAt(events, t, motion);
-  return { x: +pt.x.toFixed(1), y: +pt.y.toFixed(1), press: pressAt(events, t), ripples: ripplesAt(events, t), labels: labelsAt(events, t) };
+  const spec = { x: +pt.x.toFixed(1), y: +pt.y.toFixed(1), press: pressAt(events, t), ripples: ripplesAt(events, t), labels: labelsAt(events, t) };
+  const laser = laserAt(events, t, { rippleDur: RIPPLE.dur });
+  return laser ? { ...spec, hidden: true, laser: roundLaser(laser) } : spec;
 };
 
 // Runs in a browser page. With `jpg`, draws onto that frame and returns a base64 jpeg; without it, draws onto a
 // transparent w x h canvas and returns a base64 png for ffmpeg to overlay. cssW: the frame's width in CSS px.
-export async function draw({ jpg, w, h, spec, cssW, P, RP, L }) {
+export async function draw({ jpg, w, h, spec, cssW, P, RP, L, LZ }) {
   const img = jpg ? await createImageBitmap(await (await fetch(`data:image/jpeg;base64,${jpg}`)).blob()) : null;
   const W = img ? img.width : w, H = img ? img.height : h;
   const sc = W / cssW;
   const cv = new OffscreenCanvas(W, H);
   const g = cv.getContext('2d');
   if (img) g.drawImage(img, 0, 0);
-  const mix = P.idle.map((v, i) => v + (P.press[i] - v) * spec.press);
-  g.fillStyle = `rgba(${Math.round(mix[0])},${Math.round(mix[1])},${Math.round(mix[2])},${mix[3]})`;
-  g.beginPath(); g.arc(spec.x * sc, spec.y * sc, P.r * sc, 0, Math.PI * 2); g.fill();
-  for (const rp of spec.ripples) {
+  const ring = (rp, rgb, r0) => {
     const e = 1 - (1 - rp.k) ** 2; // ease-out
-    g.strokeStyle = `rgba(${P.idle[0]},${P.idle[1]},${P.idle[2]},${RP.alpha * (1 - rp.k)})`;
+    g.strokeStyle = `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${RP.alpha * (1 - rp.k)})`;
     g.lineWidth = RP.width * sc;
-    g.beginPath(); g.arc(rp.x * sc, rp.y * sc, P.r * (1 + (RP.grow - 1) * e) * sc, 0, Math.PI * 2); g.stroke();
+    g.beginPath(); g.arc(rp.x * sc, rp.y * sc, r0 * (1 + (RP.grow - 1) * e) * sc, 0, Math.PI * 2); g.stroke();
+  };
+  if (!spec.hidden) {
+    const mix = P.idle.map((v, i) => v + (P.press[i] - v) * spec.press);
+    g.fillStyle = `rgba(${Math.round(mix[0])},${Math.round(mix[1])},${Math.round(mix[2])},${mix[3]})`;
+    g.beginPath(); g.arc(spec.x * sc, spec.y * sc, P.r * sc, 0, Math.PI * 2); g.fill();
+    for (const rp of spec.ripples) ring(rp, P.idle, P.r);
+  }
+  if (spec.laser) {
+    const lz = spec.laser, T = LZ.trail;
+    // Trail: opaque on its own layer, thinning with age (translucent joints would overlap into beads), then laid on
+    // the frame once with a soft glow.
+    if (lz.trail.length > 1) {
+      const tc = new OffscreenCanvas(W, H), tg = tc.getContext('2d');
+      tg.lineCap = 'round';
+      tg.strokeStyle = `rgb(${T.rgb[0]},${T.rgb[1]},${T.rgb[2]})`;
+      for (let i = 1; i < lz.trail.length; i += 1) {
+        tg.lineWidth = (T.w0 + T.w1 * lz.trail[i].a) * sc;
+        tg.beginPath(); tg.moveTo(lz.trail[i - 1].x * sc, lz.trail[i - 1].y * sc); tg.lineTo(lz.trail[i].x * sc, lz.trail[i].y * sc); tg.stroke();
+      }
+      g.save();
+      g.globalAlpha = T.alpha;
+      g.shadowBlur = T.glow * sc;
+      g.shadowColor = `rgba(${T.glowRgba[0]},${T.glowRgba[1]},${T.glowRgba[2]},${T.glowRgba[3]})`;
+      g.drawImage(tc, 0, 0);
+      g.restore();
+    }
+    const gr = g.createRadialGradient(lz.x * sc, lz.y * sc, 0, lz.x * sc, lz.y * sc, LZ.r * sc);
+    for (const [o, c] of LZ.stops) gr.addColorStop(o, `rgba(${c[0]},${c[1]},${c[2]},${Math.round(c[3] * lz.alpha * 1000) / 1000})`);
+    g.fillStyle = gr;
+    g.beginPath(); g.arc(lz.x * sc, lz.y * sc, LZ.r * sc, 0, Math.PI * 2); g.fill();
+    for (const rp of lz.ripples) ring(rp, LZ.rippleRgb, LZ.ripple.r);
   }
   g.font = `500 ${L.size * sc}px -apple-system, 'PingFang TC', system-ui, sans-serif`;
   g.textBaseline = 'middle';

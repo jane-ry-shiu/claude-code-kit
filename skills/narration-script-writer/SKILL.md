@@ -73,4 +73,5 @@ script goes to the video maker.
 | A scene on a screen the recorder cannot show | Use the nearest web page (research table) |
 | Narration that clicks Save, Submit or Delete | Stop before the click; say it is only a demonstration |
 | Giving the reviewer your notes | It then reads your intent instead of the sentence; send only the four placeholders |
+| Effects on a simple screen, two effects in one sentence, a laser on a demo page, or no clear mark | Marks and rules: Screen effects in [references/writing-rules.md](references/writing-rules.md) |
 | Skipping the checker after edits | Every edit can push a sentence past one subtitle; rerun it |
