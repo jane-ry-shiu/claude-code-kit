@@ -5,7 +5,7 @@
 export const LASER = {
   r: 9, // head radius
   stops: [[0, [255, 255, 255, 0.92]], [0.2, [255, 238, 238, 0.92]], [0.36, [235, 35, 35, 0.85]], [0.62, [220, 20, 20, 0.4]], [1, [200, 0, 0, 0]]],
-  // trail: seconds it lasts; opaque rgb on its own layer, line width w0 + (w1 - w0) * a where a = 1 - age / fade
+  // trail: seconds it lasts; opaque rgb on its own layer, line width w0 + w1 * a (0.5 + 3a) where a = 1 - age / fade
   // (a thin tail, not a translucent one: overlapping translucent segments made beads); laid on the frame at `alpha`
   // with a `glow` px blur of glowRgba
   trail: { fade: 0.8, rgb: [235, 0, 0], w0: 0.5, w1: 3, alpha: 0.5, glow: 5, glowRgba: [255, 0, 0, 0.6] },
