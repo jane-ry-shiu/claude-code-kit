@@ -18,6 +18,7 @@
 import fs from 'fs';
 import path from 'path';
 import { spawn } from 'child_process';
+import { LASER } from './laser-model.mjs';
 import { GAP, LABEL, POINTER, RIPPLE, draw, overlayAt, pipeFrames } from './overlay.mjs';
 
 const now = () => Date.now() / 1000;
@@ -134,7 +135,7 @@ export function installBackgroundRecording(h, { context, OUT, sleep, log }) {
         if (last && last.key === key) { last.n += 1; continue; }
         const file = path.join(r.fdir, `out-${String(out.length).padStart(5, '0')}.jpg`);
         const jpg = fs.readFileSync(r.frames[fi].file).toString('base64');
-        const drawn = await dp.evaluate(draw, { jpg, spec, cssW: r.vp.w, P: POINTER, RP: RIPPLE, L: LABEL });
+        const drawn = await dp.evaluate(draw, { jpg, spec, cssW: r.vp.w, P: POINTER, RP: RIPPLE, L: LABEL, LZ: LASER });
         fs.writeFileSync(file, Buffer.from(drawn, 'base64'));
         last = { key, file, n: 1 };
         out.push(last);
