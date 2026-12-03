@@ -1,0 +1,169 @@
+// Highlighter and spotlight drawn in the page (class `__fx`), installed on `h` by the setup step. The helpers run in
+// the harness (Node, Playwright) and send small functions into the page; everything shipped as a string is
+// self-contained, so nothing here may reference module scope from inside those texts.
+
+export const EFFECTS = {
+  z: 2147483000,
+  highlight: { fill: 'rgba(110,231,120,0.3)', blend: 'multiply', radius: 4, padX: 5, padY: 2, swipeMs: 500, staggerMs: 250 },
+  spotlight: { pad: 8, dim: 'rgba(0,0,0,0.55)', radius: 10, outline: '3px solid rgba(255,255,255,0.95)', fadeMs: 450 },
+  viewportInset: 6,
+  scrollThreshold: 2,
+  waitMs: 5000,
+};
+
+// ---- Functions that run inside the page. Each must stand alone: Playwright ships only its own text.
+
+/** Marks for each element: the text (or element) rects per visual line, clipped to clipping ancestors. */
+function pageMeasure(els, o) {
+  const out = [];
+  const clip = (e, b) => {
+    let l = b.left, r = b.right;
+    for (let p = e.parentElement; p; p = p.parentElement) {
+      if (/(auto|scroll|hidden|clip)/.test(getComputedStyle(p).overflowX)) { const q = p.getBoundingClientRect(); l = Math.max(l, q.left); r = Math.min(r, q.right); }
+    }
+    return { l, r };
+  };
+  const textRange = (e, text) => {
+    const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+    const nodes = []; let full = '';
+    while (w.nextNode()) { nodes.push([w.currentNode, full.length]); full += w.currentNode.data; }
+    let s, en;
+    if (typeof text === 'string') { s = full.indexOf(text); en = s + text.length; } else { s = full.search(/\S/); en = full.replace(/\s+$/, '').length; }
+    if (s < 0 || en <= s) return null;
+    const at = (i) => { for (let k = nodes.length - 1; k >= 0; k -= 1) if (nodes[k][1] <= i && nodes[k][0].data.length) return [nodes[k][0], i - nodes[k][1]]; return null; };
+    const a = at(s), b = at(en - 1);
+    if (!a || !b) return null;
+    const g = document.createRange(); g.setStart(a[0], a[1]); g.setEnd(b[0], b[1] + 1);
+    return g;
+  };
+  const lines = (rects) => {
+    const rs = rects.filter((q) => q.width > 0 && q.height > 0).sort((a, b) => a.top - b.top || a.left - b.left);
+    const groups = [];
+    for (const q of rs) {
+      const g = groups.find((x) => Math.min(x.bottom, q.bottom) - Math.max(x.top, q.top) > 0.5 * Math.min(x.bottom - x.top, q.height));
+      if (g) { g.left = Math.min(g.left, q.left); g.right = Math.max(g.right, q.right); g.top = Math.min(g.top, q.top); g.bottom = Math.max(g.bottom, q.bottom); }
+      else groups.push({ left: q.left, right: q.right, top: q.top, bottom: q.bottom });
+    }
+    return groups;
+  };
+  for (const e of els) {
+    let boxes;
+    if (o.text === undefined || o.text === false) boxes = [e.getBoundingClientRect()];
+    else {
+      const g = textRange(e, o.text);
+      if (!g) continue;
+      boxes = lines([...g.getClientRects()]);
+    }
+    for (const b of boxes) {
+      const text = clip(e, { left: b.left, right: b.right });
+      const padded = clip(e, { left: b.left - o.padX, right: b.right + o.padX });
+      const lo = o.inset, hi = innerWidth - o.inset;
+      const ml = Math.max(padded.l, lo), mr = Math.min(padded.r, hi);
+      if (text.r - text.l <= 0 || mr - ml <= 0) continue;
+      const height = b.bottom - b.top;
+      out.push({ x: text.l, y: b.top, w: text.r - text.l, h: height, mark: { x: ml, y: b.top - o.padY, w: mr - ml, h: height + 2 * o.padY } });
+    }
+  }
+  return out;
+}
+
+/** Scroll the element into view (smooth) if it is not fully visible and resolve once it stopped moving. */
+async function pageScrollIn(e) {
+  const r = e.getBoundingClientRect();
+  if (r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth) return false;
+  e.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+  const t0 = performance.now();
+  let last = '', still = 0;
+  while (still < 6 && performance.now() - t0 < 3000) {
+    await new Promise((res) => requestAnimationFrame(res));
+    const q = e.getBoundingClientRect();
+    const now = [q.top, q.left, scrollX, scrollY].join();
+    still = now === last ? still + 1 : 0;
+    last = now;
+  }
+  return true;
+}
+
+/** Remove the current effect, draw the new one and (once per document) arm the scroll auto-clear. */
+function pageDraw(a) {
+  const Z = String(a.z);
+  const base = { x: scrollX, y: scrollY, els: new WeakMap() };
+  for (const e of document.querySelectorAll('*')) if (e.scrollHeight > e.clientHeight || e.scrollWidth > e.clientWidth) base.els.set(e, [e.scrollTop, e.scrollLeft]);
+  window.__fxBase = base;
+  if (!window.__fxScrollArmed) {
+    window.__fxScrollArmed = true;
+    window.addEventListener('scroll', (ev) => {
+      const b = window.__fxBase, t = ev.target;
+      if (!b) return;
+      let moved;
+      if (t === document || t === window) moved = Math.abs(scrollX - b.x) > a.threshold || Math.abs(scrollY - b.y) > a.threshold;
+      else { const [top, left] = b.els.get(t) || [0, 0]; moved = Math.abs(t.scrollTop - top) > a.threshold || Math.abs(t.scrollLeft - left) > a.threshold; }
+      if (moved) document.querySelectorAll('.__fx').forEach((n) => n.remove());
+    }, true);
+  }
+  document.querySelectorAll('.__fx').forEach((n) => n.remove());
+  const add = (style) => {
+    const d = document.createElement('div');
+    d.className = '__fx';
+    Object.assign(d.style, { position: 'fixed', pointerEvents: 'none', zIndex: Z, ...style });
+    document.body.appendChild(d);
+    return d;
+  };
+  const later = (fn) => requestAnimationFrame(() => requestAnimationFrame(fn));
+  if (a.kind === 'hl') {
+    const k = a.hl;
+    a.rects.forEach((r, i) => {
+      const d = add({ left: r.mark.x + 'px', top: r.mark.y + 'px', width: '0px', height: r.mark.h + 'px', background: k.fill, mixBlendMode: k.blend,
+        borderRadius: k.radius + 'px', transition: 'width ' + k.swipeMs + 'ms ease-out ' + (i * k.staggerMs) + 'ms' });
+      later(() => { d.style.width = r.mark.w + 'px'; });
+    });
+  } else {
+    const k = a.sp;
+    const x1 = Math.min(...a.rects.map((r) => r.x)) - a.pad.left, x2 = Math.max(...a.rects.map((r) => r.x + r.w)) + a.pad.right;
+    const y1 = Math.min(...a.rects.map((r) => r.y)) - a.pad.top, y2 = Math.max(...a.rects.map((r) => r.y + r.h)) + a.pad.bottom;
+    const d = add({ left: x1 + 'px', top: y1 + 'px', width: (x2 - x1) + 'px', height: (y2 - y1) + 'px', borderRadius: k.radius + 'px',
+      boxShadow: '0 0 0 4000px ' + k.dim, outline: k.outline, opacity: '0', transition: 'opacity ' + k.fadeMs + 'ms ease-out' });
+    later(() => { d.style.opacity = '1'; });
+  }
+}
+
+function pageClear() { document.querySelectorAll('.__fx').forEach((n) => n.remove()); }
+
+/** Source of `(h) => { h.highlight = …; h.spotlight = …; h.clearEffects = …; }`, self-contained. */
+export function effectsInstallSource() {
+  return `(h) => {
+  const E = ${JSON.stringify(EFFECTS)};
+  const pageMeasure = ${pageMeasure.toString()};
+  const pageScrollIn = ${pageScrollIn.toString()};
+  const pageDraw = ${pageDraw.toString()};
+  const pageClear = ${pageClear.toString()};
+  const describe = (t) => (typeof t === 'string' ? t : String(t));
+  const locators = (targets, p) => [].concat(targets).map((t) => (typeof t === 'string' ? p.locator(t) : t));
+  // Wait for the targets, bring the first into view, measure every matched element.
+  const prepare = async (name, targets, p, text, padX) => {
+    const ls = locators(targets, p);
+    for (const [i, l] of ls.entries()) {
+      try { await l.first().waitFor({ state: 'visible', timeout: E.waitMs }); }
+      catch (e) { throw new Error(name + ': target ' + describe([].concat(targets)[i]) + ' is not visible after ' + E.waitMs / 1000 + ' s (' + e.message.split('\\n')[0] + ')'); }
+    }
+    await ls[0].first().evaluate(pageScrollIn);
+    const rects = [];
+    for (const l of ls) rects.push(...await l.evaluateAll(pageMeasure, { text, padX, padY: E.highlight.padY, inset: E.viewportInset }));
+    if (!rects.length) throw new Error(name + ': nothing to mark in ' + [].concat(targets).map(describe).join(', ') + (typeof text === 'string' ? ' (no text "' + text + '")' : ''));
+    return rects;
+  };
+  h.highlight = async (targets, { text, p = h.page } = {}) => {
+    const rects = await prepare('h.highlight', targets, p, text, E.highlight.padX);
+    await p.evaluate(pageDraw, { kind: 'hl', rects, hl: E.highlight, z: E.z, threshold: E.scrollThreshold });
+    await p.waitForTimeout(E.highlight.swipeMs + (rects.length - 1) * E.highlight.staggerMs + 50);
+    return rects.map(({ x, y, w, h: hh }) => ({ x, y, w, h: hh }));
+  };
+  h.spotlight = async (targets, { text, pad = E.spotlight.pad, p = h.page } = {}) => {
+    const rects = await prepare('h.spotlight', targets, p, text, 0);
+    const sides = typeof pad === 'number' ? { top: pad, right: pad, bottom: pad, left: pad } : { top: 0, right: 0, bottom: 0, left: 0, ...pad };
+    await p.evaluate(pageDraw, { kind: 'spot', rects, sp: E.spotlight, pad: sides, z: E.z, threshold: E.scrollThreshold });
+    await p.waitForTimeout(E.spotlight.fadeMs + 50);
+  };
+  h.clearEffects = async (p = h.page) => { await p.evaluate(pageClear); };
+}`;
+}

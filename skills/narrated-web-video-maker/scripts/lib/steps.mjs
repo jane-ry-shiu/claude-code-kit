@@ -1,6 +1,7 @@
 // Builders for the step scripts sent to the os-screen-capture harness. A step is evaluated inside the harness, so it
 // can only use what is in its own text plus the harness scope (`chromium`, `page`, `context`, `h`).
 import { isAllowedRequest } from './guard.mjs';
+import { effectsInstallSource } from './effects.mjs';
 import { maskInitScript, scanSecrets } from './secrets.mjs';
 
 /**
@@ -48,6 +49,7 @@ export function setupStepSource(site) {
   for (const p of context.pages()) await guard(p);
   context.on('page', (p) => { guard(p).catch(() => null); });
   await context.addInitScript(${JSON.stringify(maskInitScript(site.secretPatterns || []))});
+  (${effectsInstallSource()})(h);
   return { cookies: n, guardHosts: site.guardHosts };
 }`;
 }
@@ -65,11 +67,11 @@ export function recordCues(cues) {
 }
 
 /**
- * Step that records the whole video: one mark per cue, the sentence's action on its first cue, a hold until the
+ * Step that records the whole video: one mark per cue, highlighter and spotlight cleared at each scene start after the first, the sentence's action on its first cue, a hold until the
  * cue's time is up, and a secret scan of the page at each scene end. The recording is always stopped.
  */
 export function recordStepSource(plan) {
-  const cues = plan.cues.map(({ action, ...c }, i, all) => ({ ...c, sceneEnd: i === all.length - 1 || all[i + 1].scene !== c.scene }));
+  const cues = plan.cues.map(({ action, ...c }, i, all) => ({ ...c, sceneEnd: i === all.length - 1 || all[i + 1].scene !== c.scene, sceneStart: i > 0 && all[i - 1].scene !== c.scene }));
   const actions = plan.cues.map((c) => (c.action ? `(${c.action})` : 'null'));
   return `async (page, context, h) => {
   const plan = ${JSON.stringify({ name: plan.name, url: plan.baseUrl + (plan.start || '/'), secretPatterns: plan.secretPatterns || [], cues })};
@@ -87,6 +89,7 @@ export function recordStepSource(plan) {
       h.log('progress record ' + (i + 1) + '/' + plan.cues.length + ' scene ' + c.scene);
       h.mark(c.text, undefined, { at: c.captionAt || 'bottom' });
       const t0 = Date.now();
+      if (c.sceneStart && h.clearEffects) await h.clearEffects().catch(() => null);
       if (actions[i]) {
         try { await actions[i](page, h); } catch (e) { throw new Error('scene ' + c.scene + ' sentence ' + c.sentence + ': ' + e.message); }
       }

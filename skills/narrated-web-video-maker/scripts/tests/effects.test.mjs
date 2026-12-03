@@ -1,0 +1,136 @@
+import test, { before, after, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { effectsInstallSource, EFFECTS } from '../lib/effects.mjs';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const skip = !process.env.PLAYWRIGHT_CORE && 'set PLAYWRIGHT_CORE to run the browser effects tests';
+const html = readFileSync(join(here, 'fixtures/effects.html'), 'utf8');
+
+let browser, page, h;
+before(async () => {
+  if (skip) return;
+  const { chromium } = createRequire(process.env.PLAYWRIGHT_CORE + '/package.json')('playwright-core');
+  browser = await chromium.launch({ channel: 'chrome', headless: true });
+});
+after(async () => { if (browser) await browser.close(); });
+beforeEach(async () => {
+  if (skip) return;
+  if (page) await page.close();
+  page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
+  await page.setContent(html);
+  h = { page };
+  (0, eval)(effectsInstallSource())(h);
+});
+
+const count = () => page.locator('.__fx').count();
+
+test('install source is self-contained and defines the helpers', () => {
+  const o = {};
+  (0, eval)(effectsInstallSource())(o);
+  assert.deepEqual(Object.keys(o).sort(), ['clearEffects', 'highlight', 'spotlight']);
+  assert.equal(EFFECTS.highlight.fill, 'rgba(110,231,120,0.3)');
+});
+
+test('text:true marks the text without its leading spaces', { skip }, async () => {
+  await h.highlight('#l1', { text: true });
+  const first = await page.evaluate(() => { const g = document.createRange(); const t = document.querySelector('#l1').firstChild; g.setStart(t, 4); g.setEnd(t, 5); return g.getBoundingClientRect().x; });
+  const box = await page.locator('.__fx').boundingBox();
+  assert.ok(Math.abs(box.x - (first - 5)) < 1.5, `${box.x} vs ${first - 5}`);
+  assert.equal(await page.locator('.__fx').evaluate((e) => getComputedStyle(e).backgroundColor), 'rgba(110, 231, 120, 0.3)');
+});
+
+test('a substring is marked alone', { skip }, async () => {
+  const [r] = await h.highlight('#l1', { text: 'backend' });
+  const box = await page.locator('.__fx').boundingBox();
+  const ch = await page.evaluate(() => { const g = document.createRange(); g.selectNodeContents(document.querySelector('#l2')); return g.getBoundingClientRect().width / '    - reseller-portal'.length; });
+  assert.ok(Math.abs(box.width - (7 * ch + 10)) < 2, `${box.width}`);
+  assert.ok(Math.abs(r.w - 7 * ch) < 2);
+});
+
+test('marks are clipped to a scrolling ancestor', { skip }, async () => {
+  await h.highlight('#wide', { text: true });
+  const box = await page.locator('.__fx').boundingBox();
+  const c = await page.locator('#box').boundingBox();
+  assert.ok(box.x + box.width <= c.x + c.width + 0.5, `${box.x + box.width} > ${c.x + c.width}`);
+  assert.ok(box.width > 50);
+});
+
+test('wrapped text gets one mark per line', { skip }, async () => {
+  const rs = await h.highlight('#wrap', { text: true });
+  assert.equal(await count(), 2);
+  assert.equal(rs.length, 2);
+  assert.ok(rs[1].y > rs[0].y);
+});
+
+test('a new effect replaces the old one; clearEffects removes all', { skip }, async () => {
+  await h.highlight(['#l1', '#l2']);
+  assert.equal(await count(), 2);
+  await h.highlight('#l1');
+  assert.equal(await count(), 1);
+  await h.spotlight('#l2');
+  assert.equal(await count(), 1);
+  await h.clearEffects();
+  assert.equal(await count(), 0);
+});
+
+test('a real scroll clears the effect', { skip }, async () => {
+  await h.highlight('#l1');
+  await page.evaluate(() => window.scrollBy(0, 200));
+  await page.waitForTimeout(200);
+  assert.equal(await count(), 0);
+});
+
+test('a scroll event that moves nothing keeps the effect', { skip }, async () => {
+  await h.highlight('#l1');
+  await page.evaluate(() => { window.dispatchEvent(new Event('scroll')); document.dispatchEvent(new Event('scroll')); });
+  await page.waitForTimeout(200);
+  assert.equal(await count(), 1);
+});
+
+test('scrolling a box that holds the target clears the effect', { skip }, async () => {
+  await h.highlight('#wide');
+  await page.evaluate(() => { document.querySelector('#box').scrollLeft = 80; });
+  await page.waitForTimeout(200);
+  assert.equal(await count(), 0);
+});
+
+test('a target below the fold is scrolled into view first and the effect survives its own scroll', { skip }, async () => {
+  await page.evaluate(() => { const p = document.createElement('p'); p.id = 'far'; p.textContent = 'far away'; p.style.marginTop = '1500px'; document.body.insertBefore(p, document.querySelector('#spacer')); });
+  await h.highlight('#far', { text: true });
+  assert.ok(await page.evaluate(() => scrollY) > 500);
+  await page.waitForTimeout(300);
+  assert.equal(await count(), 1);
+  const b = await page.locator('.__fx').boundingBox();
+  assert.ok(b.y > 0 && b.y < 900);
+});
+
+test('spotlight boxes the union plus pad and dims the rest', { skip }, async () => {
+  await h.spotlight(['#l1', '#l2']);
+  const [a, b] = [await page.locator('#l1').boundingBox(), await page.locator('#l2').boundingBox()];
+  const box = await page.locator('.__fx').boundingBox();
+  assert.ok(Math.abs(box.x - (Math.min(a.x, b.x) - 8)) < 1.5);
+  assert.ok(Math.abs(box.y - (a.y - 8)) < 1.5);
+  assert.ok(Math.abs(box.y + box.height - (b.y + b.height + 8)) < 1.5);
+  const st = await page.locator('.__fx').evaluate((e) => { const s = getComputedStyle(e); return { shadow: s.boxShadow, outline: s.outlineColor + ' ' + s.outlineWidth }; });
+  assert.ok(st.shadow.includes('rgba(0, 0, 0, 0.55)'), st.shadow);
+  assert.equal(st.outline, 'rgba(255, 255, 255, 0.95) 3px');
+});
+
+test('spotlight accepts per-side padding', { skip }, async () => {
+  await h.spotlight('#l1', { pad: { top: 2, right: 4, bottom: 6, left: 10 } });
+  const a = await page.locator('#l1').boundingBox();
+  const box = await page.locator('.__fx').boundingBox();
+  assert.ok(Math.abs(box.x - (a.x - 10)) < 1.5);
+  assert.ok(Math.abs(box.y - (a.y - 2)) < 1.5);
+  assert.ok(Math.abs(box.height - (a.height + 8)) < 1.5);
+});
+
+test('rejects quickly for a missing target', { skip }, async () => {
+  const t0 = Date.now();
+  await assert.rejects(h.highlight('#nope'), /#nope/);
+  assert.ok(Date.now() - t0 < 6000);
+});
