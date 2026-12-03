@@ -187,3 +187,65 @@ for (const [name, css] of Object.entries(SCROLL_PAGES)) {
     assert.equal(await count(), 1);
   });
 }
+
+const opacities = () => page.locator('.__fx').evaluateAll((ns) => ns.map((n) => +getComputedStyle(n).opacity));
+
+test('clearEffects fades the marks out, then removes them', { skip }, async () => {
+  assert.equal(EFFECTS.fadeOutMs, 300);
+  await h.highlight(['#l1', '#l2']);
+  const t0 = Date.now();
+  const cleared = h.clearEffects();
+  await page.waitForTimeout(100);
+  const mid = await opacities();
+  assert.equal(mid.length, 2, 'still there shortly after the clear starts');
+  assert.ok(mid.every((o) => o > 0 && o < 1), `fading: ${mid}`);
+  await cleared;
+  assert.ok(Date.now() - t0 >= EFFECTS.fadeOutMs - 20, 'resolves after the fade');
+  assert.equal(await count(), 0);
+});
+
+test('a spotlight fades out too', { skip }, async () => {
+  await h.spotlight('#l1');
+  const cleared = h.clearEffects();
+  await page.waitForTimeout(100);
+  const mid = await opacities();
+  assert.ok(mid.length === 1 && mid[0] > 0 && mid[0] < 1, `fading: ${mid}`);
+  await cleared;
+  assert.equal(await count(), 0);
+});
+
+test('clearEffects with nothing drawn resolves at once', { skip }, async () => {
+  const t0 = Date.now();
+  await h.clearEffects();
+  assert.ok(Date.now() - t0 < 150);
+});
+
+test('a new effect fades the old one out while it draws', { skip }, async () => {
+  await h.highlight('#l1');
+  const drawn = h.spotlight('#l2');
+  await page.waitForTimeout(100);
+  const mid = await opacities();
+  assert.equal(mid.length, 2, 'old one still fading, new one drawing');
+  await drawn;
+  assert.equal(await count(), 1);
+});
+
+test('a mark that is already fading is not taken again by a later clear', { skip }, async () => {
+  await h.highlight('#l1');
+  await h.highlight('#l2', { text: true }).catch(() => null);
+  const second = h.clearEffects();
+  await page.waitForTimeout(50);
+  await h.clearEffects();
+  await second;
+  assert.equal(await count(), 0);
+});
+
+test('a real scroll removes fading marks at once', { skip }, async () => {
+  await h.highlight('#l1');
+  const cleared = h.clearEffects();
+  await page.waitForTimeout(80);
+  await page.evaluate(() => window.scrollBy(0, 200));
+  await page.waitForTimeout(60);
+  assert.equal(await count(), 0, 'gone long before the 300 ms fade ends');
+  await cleared;
+});

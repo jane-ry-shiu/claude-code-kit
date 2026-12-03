@@ -6,6 +6,7 @@ export const EFFECTS = {
   z: 2147483000,
   highlight: { fill: 'rgba(110,231,120,0.3)', blend: 'multiply', radius: 4, padX: 5, padY: 2, swipeMs: 500, staggerMs: 250 },
   spotlight: { pad: 8, dim: 'rgba(0,0,0,0.55)', radius: 10, outline: '3px solid rgba(255,255,255,0.95)', fadeMs: 450 },
+  fadeOutMs: 300, // marks fade to nothing over this long when cleared or replaced; a real scroll removes them at once
   viewportInset: 6,
   scrollThreshold: 2,
   waitMs: 5000,
@@ -91,7 +92,7 @@ async function pageScrollIn(e) {
   return true;
 }
 
-/** Remove the current effect, draw the new one and (once per document) arm the scroll auto-clear. */
+/** Draw the new effect (the old one is already fading out)  and (once per document) arm the scroll auto-clear. */
 function pageDraw(a) {
   const Z = String(a.z);
   const base = { x: scrollX, y: scrollY, els: new WeakMap() };
@@ -108,7 +109,6 @@ function pageDraw(a) {
       if (moved) document.querySelectorAll('.__fx').forEach((n) => n.remove());
     }, true);
   }
-  document.querySelectorAll('.__fx').forEach((n) => n.remove());
   const add = (style) => {
     const d = document.createElement('div');
     d.className = '__fx';
@@ -134,7 +134,22 @@ function pageDraw(a) {
   }
 }
 
-function pageClear() { document.querySelectorAll('.__fx').forEach((n) => n.remove()); }
+/** Start fading out every mark not already fading (class __fx-out) and remove each when its fade is over. The
+ *  transition is replaced, so a swipe still running does not swallow the fade. Resolves true if any mark is left. */
+function pageFade(ms) {
+  const marks = [...document.querySelectorAll('.__fx:not(.__fx-out)')];
+  for (const n of marks) {
+    n.classList.add('__fx-out');
+    void getComputedStyle(n).opacity; // settle the current style so the opacity change is transitioned
+    n.style.transition = 'opacity ' + ms + 'ms ease-out';
+    n.style.opacity = '0';
+    setTimeout(() => n.remove(), ms + 20);
+  }
+  return document.querySelector('.__fx') !== null;
+}
+
+/** Remove whatever is still there (a scroll or the end of a fade may already have done it). */
+function pageRemove() { document.querySelectorAll('.__fx').forEach((n) => n.remove()); }
 
 /** Source of `(h) => { h.highlight = …; h.spotlight = …; h.clearEffects = …; }`, self-contained. */
 export function effectsInstallSource() {
@@ -143,7 +158,8 @@ export function effectsInstallSource() {
   const pageMeasure = ${pageMeasure.toString()};
   const pageScrollIn = ${pageScrollIn.toString()};
   const pageDraw = ${pageDraw.toString()};
-  const pageClear = ${pageClear.toString()};
+  const pageFade = ${pageFade.toString()};
+  const pageRemove = ${pageRemove.toString()};
   const describe = (t) => (typeof t === 'string' ? t : String(t));
   const locators = (targets, p) => [].concat(targets).map((t) => (typeof t === 'string' ? p.locator(t) : t));
   // Wait for the targets, bring the first into view, measure every matched element.
@@ -161,6 +177,7 @@ export function effectsInstallSource() {
   };
   h.highlight = async (targets, { text, p = h.page } = {}) => {
     const rects = await prepare('h.highlight', targets, p, text, E.highlight.padX);
+    await p.evaluate(pageFade, E.fadeOutMs);
     await p.evaluate(pageDraw, { kind: 'hl', rects, hl: E.highlight, z: E.z, threshold: E.scrollThreshold });
     await p.waitForTimeout(E.highlight.swipeMs + (rects.length - 1) * E.highlight.staggerMs + 50);
     return rects.map(({ x, y, w, h: hh }) => ({ x, y, w, h: hh }));
@@ -168,9 +185,14 @@ export function effectsInstallSource() {
   h.spotlight = async (targets, { text, pad = E.spotlight.pad, p = h.page } = {}) => {
     const rects = await prepare('h.spotlight', targets, p, text, 0);
     const sides = typeof pad === 'number' ? { top: pad, right: pad, bottom: pad, left: pad } : { top: E.spotlight.pad, right: E.spotlight.pad, bottom: E.spotlight.pad, left: E.spotlight.pad, ...pad };
+    await p.evaluate(pageFade, E.fadeOutMs);
     await p.evaluate(pageDraw, { kind: 'spot', rects, sp: E.spotlight, pad: sides, z: E.z, threshold: E.scrollThreshold });
     await p.waitForTimeout(E.spotlight.fadeMs + 50);
   };
-  h.clearEffects = async (p = h.page) => { await p.evaluate(pageClear); };
+  h.clearEffects = async (p = h.page) => {
+    if (!await p.evaluate(pageFade, E.fadeOutMs)) return;
+    await p.waitForTimeout(E.fadeOutMs + 40);
+    await p.evaluate(pageRemove);
+  };
 }`;
 }
