@@ -170,3 +170,20 @@ test('rejects quickly for a missing target', { skip }, async () => {
   await assert.rejects(h.highlight('#nope'), /#nope/);
   assert.ok(Date.now() - t0 < 6000);
 });
+
+const SCROLL_PAGES = {
+  'html and body 100% tall, body scrolls': 'html,body{height:100%;margin:0} body{overflow:auto}',
+  'html scrolls, body 100% tall': 'html{height:100%;overflow-y:auto} body{height:100%;margin:0}',
+};
+for (const [name, css] of Object.entries(SCROLL_PAGES)) {
+  test(`marks survive on a page where ${name}`, { skip }, async () => {
+    await page.setContent(`<!doctype html><style>${css}</style><div style="height:2000px"></div><p id="deep">deep target</p><div style="height:2000px"></div>`);
+    const rs = await h.highlight('#deep', { text: true });
+    assert.equal(rs.length, 1);
+    assert.equal(await count(), 1);
+    await h.clearEffects();
+    await page.setContent(`<!doctype html><style>${css}</style><div style="height:2000px"></div><p id="deep">deep target</p><div style="height:2000px"></div>`);
+    await h.spotlight('#deep');
+    assert.equal(await count(), 1);
+  });
+}

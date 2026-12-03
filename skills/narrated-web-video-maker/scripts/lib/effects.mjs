@@ -19,6 +19,7 @@ function pageMeasure(els, o) {
   const clip = (from, b) => {
     let l = b.left, r = b.right, t = b.top, bt = b.bottom;
     for (let p = from; p; p = p.parentElement) {
+      if (p === document.documentElement || p === document.body) continue; // the viewport bounds them; a page that scrolls through them has a one-viewport-tall rect
       const cs = getComputedStyle(p), clips = /(auto|scroll|hidden|clip)/;
       const cx = clips.test(cs.overflowX), cy = clips.test(cs.overflowY);
       if (!cx && !cy) continue;
