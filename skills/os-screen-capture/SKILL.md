@@ -84,7 +84,7 @@ async (page, context, h) => {
   `.off()`. `on` and `move` take a selector, a locator or a point `{ x, y }`; `underline` and `circle` take a selector,
   a locator or a box `{ x, y, width, height }` (a bare point throws). When `off()` runs the laser fades and the dot
   reappears where the laser stopped. While it is on, no dot is drawn, `glide` moves the laser and `click` clicks under it with a
-  red ripple; it stays until `off()`, and stops silently when the recording stops. The foreground recorder throws.
+  small red ripple (half the dot's); the trail lasts 0.15 s, so a fast move leaves a longer streak than a slow one; it stays until `off()`, and stops silently when the recording stops. The foreground recorder throws.
 - Visible: the circle sits over the real cursor and follows `glide`/`click` moves only (not `hover`). `recStart`
   takes `crop: 'viewport' | 'window' | 'screen'`. `recStop` deletes the raw full-display webm (it holds every window on
   the screen); `recStop({ keepRaw: true })` keeps it.

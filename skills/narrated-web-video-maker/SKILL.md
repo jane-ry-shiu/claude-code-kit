@@ -59,7 +59,7 @@ Three effects help the viewer find the subject on a busy screen; each is one cal
 
 | Effect | For | Stays until |
 |---|---|---|
-| Highlighter `h.highlight` | exact lines or rows a sentence names | a clear call, another highlighter or spotlight, any scroll, navigation, or the next scene |
+| Highlighter `h.highlight` | exact lines or rows a sentence names | a clear call, another highlighter or spotlight, or the next scene (each fades out over 300 ms); any scroll or navigation (at once) |
 | Spotlight `h.spotlight` | a large region the sentence describes as a whole | the same |
 | Laser `h.laser.*` | presentation slides only | `h.laser.off()` — not cleared by scene ends or scrolls |
 
@@ -68,7 +68,7 @@ Three effects help the viewer find the subject on a busy screen; each is one cal
 - Layering, bottom to top: page, highlighter or spotlight, yellow dot or laser, subtitles. Keep the target above the
   subtitle.
 - Laser for presentation segments, yellow dot for demo pages. While the laser is on there is no dot, and a click shows a
-  red ripple. Change slides with keys (`page.keyboard.press('ArrowRight')`). Needs the background recorder, which this
+  small red ripple. Change slides with keys (`page.keyboard.press('ArrowRight')`). Needs the background recorder, which this
   skill uses.
 
 ## Signing in

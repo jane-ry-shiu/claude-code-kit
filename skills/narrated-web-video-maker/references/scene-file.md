@@ -51,14 +51,14 @@ a selector matches gets a mark and the call waits for all the swipes, so use exa
   per side `{ top, right, bottom, left }`; sides you leave out keep 8.
   `await h.spotlight(Array.from({ length: 11 }, (_, i) => '#LC' + (13 + i)), { text: true, pad: { left: 95 } })` —
   lines 13 to 23; `left: 95` takes in GitHub's line numbers.
-- `h.clearEffects()` — removes the highlighter or spotlight (the script's 「（收掉螢光筆）」). They also go on a new
-  highlight or spotlight, any scroll, navigation, and at the start of the next scene (not the first); the laser is
-  unaffected. A target that never becomes visible, or has no text to mark, throws and fails the run.
+- `h.clearEffects()` — fades the highlighter or spotlight out over 300 ms and returns after the fade (the script's
+  「（收掉螢光筆）」). They go the same way on a new highlight or spotlight and at the start of the next scene (not the
+  first); a scroll or navigation removes them at once. The laser is unaffected. A target that never becomes visible, or has no text to mark, throws and fails the run.
 - `h.laser.on(target)` — dot glides there, then the laser takes over. `h.laser.move(target, { speed, trail })` (speed in
-  px/s, default 1300; `trail: false` leaves none). `h.laser.underline(target, { passes })` (default 3) and
+  px/s, default 1300; `trail: false` leaves none; the trail lasts 0.15 s, so a fast move leaves a longer streak than a slow one). `h.laser.underline(target, { passes })` (default 3) and
   `h.laser.circle(target, { loops })` (default 3) take an element or a box `{ x, y, width, height }`.
   `h.laser.off()` — the laser fades and the dot reappears where the laser stopped; only this turns it off, so presentation scenes keep
-  it across scene ends. While on, `h.glide` moves it and `h.click` clicks under it with a red ripple.
+  it across scene ends. While on, `h.glide` moves it and `h.click` clicks under it with a small red ripple.
 
 ```js
 do: async (page, h) => { await h.laser.on(page.getByText('Backstage').first()); }
