@@ -23,7 +23,7 @@ import fs from 'fs';
 import path from 'path';
 import { spawn } from 'child_process';
 import { LASER } from './laser-model.mjs';
-import { createLaser } from './laser-control.mjs';
+import { createLaser, boxOf } from './laser-control.mjs';
 import { GAP, LABEL, POINTER, RIPPLE, draw, overlayAt, pipeFrames } from './overlay.mjs';
 
 const now = () => Date.now() / 1000;
@@ -76,15 +76,6 @@ export function installBackgroundRecording(h, { context, OUT, sleep, log }) {
     await sleep(settle);
     done();
     return { x, y };
-  };
-
-  // Box of an element (scrolled into view) or a box passed in directly.
-  const boxOf = async (target, p) => {
-    if (target && typeof target === 'object' && !('boundingBox' in target) && 'width' in target) return target;
-    const loc = typeof target === 'string' ? p.locator(target).first() : target;
-    await loc.waitFor({ state: 'visible', timeout: 5000 });
-    await loc.scrollIntoViewIfNeeded();
-    return loc.boundingBox();
   };
 
   // The laser takes over glide and click while it is on. It starts from the original dot glide, not the redirected one.

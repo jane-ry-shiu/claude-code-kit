@@ -6,6 +6,19 @@
 // While the laser is on the real pointer is parked off-screen, so a hover state never fights the drawn laser.
 import { LASER, circlePath, linePath, underlinePath } from './laser-model.mjs';
 
+// Box of an element (scrolled into view) or a box passed in directly. A bare point has no extent to underline or circle.
+export const boxOf = async (target, p) => {
+  const isLocator = target && typeof target === 'object' && 'boundingBox' in target;
+  if (target && typeof target === 'object' && !isLocator) {
+    if ('width' in target && 'height' in target) return target;
+    throw new Error('h.laser.underline/circle need an element or a box { x, y, width, height }');
+  }
+  const loc = typeof target === 'string' ? p.locator(target).first() : target;
+  await loc.waitFor({ state: 'visible', timeout: 5000 });
+  await loc.scrollIntoViewIfNeeded();
+  return loc.boundingBox();
+};
+
 export const PARK = { x: -200, y: -200 };
 
 export function createLaser({ note, sleep, dot, mouse }) {

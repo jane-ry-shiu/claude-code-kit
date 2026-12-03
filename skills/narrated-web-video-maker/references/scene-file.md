@@ -39,22 +39,25 @@ An ES module whose default export describes one video. `make-video.mjs` checks i
 ## Screen effects
 
 On `h`, besides the calls above. Highlighter and spotlight are drawn in the page and stay until cleared; the laser is
-drawn on the video frames. `targets` is a selector or locator, or a list of them (one mark per element).
+drawn on the video frames. `targets` is a selector or locator, or a list of them (one mark per element). Every element
+a selector matches gets a mark and the call waits for all the swipes, so use exact selectors.
 
 - `h.highlight(targets, { text })` — green marker swipe; waits for the swipe. `text` is a string to mark only that
   substring, or `true` to hug the element's own text (leading and trailing spaces left out); without it the whole
   element. `{ p }` picks another page.
   `await h.highlight('#LC19', { text: true })` (GitHub code lines are `#LC<n>`)
-- `h.spotlight(targets, { text, pad })` — dims everything outside one white-outlined box around all targets. `pad` is a
-  number (default 8) or per side `{ top, right, bottom, left }`.
-  `await h.spotlight(['#LC13', '#LC23'], { text: true, pad: { left: 95 } })` — `left: 95` takes in GitHub's line numbers.
+- `h.spotlight(targets, { text, pad })` — dims everything outside one white-outlined box around the union of all
+  targets you pass, so list every line you want inside, not only the first and last. `pad` is a number (default 8) or
+  per side `{ top, right, bottom, left }`; sides you leave out keep 8.
+  `await h.spotlight(Array.from({ length: 11 }, (_, i) => '#LC' + (13 + i)), { text: true, pad: { left: 95 } })` —
+  lines 13 to 23; `left: 95` takes in GitHub's line numbers.
 - `h.clearEffects()` — removes the highlighter or spotlight (the script's 「（收掉螢光筆）」). They also go on a new
   highlight or spotlight, any scroll, navigation, and at the start of the next scene (not the first); the laser is
   unaffected. A target that never becomes visible, or has no text to mark, throws and fails the run.
 - `h.laser.on(target)` — dot glides there, then the laser takes over. `h.laser.move(target, { speed, trail })` (speed in
   px/s, default 1300; `trail: false` leaves none). `h.laser.underline(target, { passes })` (default 3) and
   `h.laser.circle(target, { loops })` (default 3) take an element or a box `{ x, y, width, height }`.
-  `h.laser.off()` — the laser fades and the dot returns where it was; only this turns it off, so presentation scenes keep
+  `h.laser.off()` — the laser fades and the dot reappears where the laser stopped; only this turns it off, so presentation scenes keep
   it across scene ends. While on, `h.glide` moves it and `h.click` clicks under it with a red ripple.
 
 ```js

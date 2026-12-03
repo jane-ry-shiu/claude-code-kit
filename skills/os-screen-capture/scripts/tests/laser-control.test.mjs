@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createLaser, PARK } from '../laser-control.mjs';
+import { createLaser, boxOf, PARK } from '../laser-control.mjs';
 import { foregroundLaser } from '../record.mjs';
 import { LASER } from '../laser-model.mjs';
 
@@ -126,4 +126,15 @@ test('foreground h.laser throws the background-only error', async () => {
   for (const name of ['on', 'move', 'underline', 'circle', 'off']) {
     assert.throws(() => fl[name](), /h\.laser needs background recording \(BACKGROUND=1\): a real cursor cannot be hidden/);
   }
+});
+
+test('boxOf passes a box through, measures a selector or locator, and rejects a bare point clearly', async () => {
+  const box = { x: 1, y: 2, width: 3, height: 4 };
+  assert.equal(await boxOf(box, null), box);
+  const calls = [];
+  const loc = { boundingBox: async () => box, waitFor: async (o) => calls.push(['wait', o.state]), scrollIntoViewIfNeeded: async () => calls.push(['scroll']), first() { return this; } };
+  assert.equal(await boxOf(loc, null), box);
+  assert.equal(await boxOf('#a', { locator: (sel) => { calls.push(['locator', sel]); return loc; } }), box);
+  assert.deepEqual(calls.filter((c) => c[0] === 'locator'), [['locator', '#a']]);
+  await assert.rejects(() => boxOf({ x: 5, y: 6 }, null), /need an element or a box \{ x, y, width, height \}/);
 });
