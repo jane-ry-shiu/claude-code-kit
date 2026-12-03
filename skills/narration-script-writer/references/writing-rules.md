@@ -33,6 +33,26 @@ requester marked.
   above it, scrolls the file list to it, points at it and clicks in — never a jump straight to the file.
   `5. 它放在 repo 最外層，檔案清單往下捲就看得到，點進去打開。（往下捲檔案清單，指標停在 catalog-info.yaml，點進去）`
 
+### Screen effects
+
+Marks go in the same brackets: 「（螢光筆標出 owner 和 system 兩行）」, 「（聚光燈框出 spec 整段）」,
+「（收掉螢光筆）」, 「（打開雷射筆，停在標題旁邊）」, 「（雷射筆在這句重點底下來回劃線）」,
+「（雷射筆圈出圖上的 Backstage）」, 「（雷射筆移到右下角的流程圖，停住）」, 「（按右方向鍵換下一張）」,
+「（關掉雷射筆）」.
+
+- **Laser for presentations, yellow dot for demo pages.** A presentation segment turns the laser on at its first
+  sentence and keeps it on throughout, slide changes included. The sentence that switches to a page to demonstrate turns
+  it off: 「（關掉雷射筆，切到 GitHub）」. Nothing else turns it off.
+- **Highlighter and spotlight only when the screen is busy** (long code, config, documents, dense tables) so the viewer
+  cannot find the subject at first glance. Simple screens need none.
+- **Which:** highlighter for exact lines or rows the sentence names; spotlight for a large region the sentence
+  describes as a whole.
+- **Clearing:** they stay across sentences. The first sentence that moves to the next point or something unrelated
+  marks 「（收掉螢光筆）」 or 「（收掉聚光燈）」, unless it scrolls, navigates, starts a new scene or puts up another
+  highlighter or spotlight, which clear it anyway.
+- **One effect per sentence.** A second one is on screen too briefly; split the sentence.
+- **Above the subtitle.** The target must sit above the subtitle: scroll it up, or use `captionAt: 'top'`.
+
 ## Length
 
 About 6 s per sentence: a 1-minute video is about 10 sentences. The video maker adds the pauses between sentences

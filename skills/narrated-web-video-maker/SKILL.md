@@ -52,6 +52,25 @@ directory whose `node_modules` has `playwright-core` — any project checkout wi
 5. **Hand over:** the mp4's full path, its length, and anything the guard blocked. Open it with
    `open -a "QuickTime Player" <mp4>` (never the default player, which is Apple Music for audio).
 
+## Screen effects
+
+Three effects help the viewer find the subject on a busy screen; each is one call in a sentence's `do`
+(calls and examples: [scene-file.md](references/scene-file.md#screen-effects)).
+
+| Effect | For | Stays until |
+|---|---|---|
+| Highlighter `h.highlight` | exact lines or rows a sentence names | a clear call, another highlighter or spotlight, any scroll, navigation, or the next scene |
+| Spotlight `h.spotlight` | a large region the sentence describes as a whole | the same |
+| Laser `h.laser.*` | presentation slides only | `h.laser.off()` — not cleared by scene ends or scrolls |
+
+- Highlighter and spotlight only on busy screens (long code, config, documents, dense tables); the default is none.
+- One effect per sentence: a second one in the same sentence is on screen too briefly. Split the sentence.
+- Layering, bottom to top: page, highlighter or spotlight, yellow dot or laser, subtitles. Keep the target above the
+  subtitle.
+- Laser for presentation segments, yellow dot for demo pages. While the laser is on there is no dot, and a click shows a
+  red ripple. Change slides with keys (`page.keyboard.press('ArrowRight')`). Needs the background recorder, which this
+  skill uses.
+
 ## Signing in
 
 `site.cookieSource` copies the site's cookies from the shared Chrome (`http://127.0.0.1:9222`, see browser-lanes)

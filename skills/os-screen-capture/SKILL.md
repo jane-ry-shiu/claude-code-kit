@@ -79,6 +79,11 @@ async (page, context, h) => {
   screen before the next.
 - Background: the video is the page area only; the circle stands in for the cursor a headless browser lacks. `click`
   scrolls its target into view first.
+- Background only: `h.laser` replaces the dot with a red laser pointer (for presentation slides; demo pages keep the dot).
+  `h.laser.on(target)`, `.move(target, { speed, trail })`, `.underline(box, { passes })`, `.circle(box, { loops })`,
+  `.off()`; a target is a selector, a locator or `{ x, y }`, and `underline`/`circle` also take a box
+  `{ x, y, width, height }`. While it is on, no dot is drawn, `glide` moves the laser and `click` clicks under it with a
+  red ripple; it stays until `off()`, and stops silently when the recording stops. The foreground recorder throws.
 - Visible: the circle sits over the real cursor and follows `glide`/`click` moves only (not `hover`). `recStart`
   takes `crop: 'viewport' | 'window' | 'screen'`. `recStop` deletes the raw full-display webm (it holds every window on
   the screen); `recStop({ keepRaw: true })` keeps it.
