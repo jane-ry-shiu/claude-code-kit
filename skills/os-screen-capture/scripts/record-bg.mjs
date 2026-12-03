@@ -8,6 +8,10 @@
 //   key(key, p)           press a key in the page and note it on the recording
 //   mark(text, dur, o)    caption the recording from now until the next caption (or for `dur` seconds); o.at 'top'
 //                         moves it to the top edge when what it describes sits at the bottom of the page
+//   laser                 a laser pointer in place of the dot: on(target), move(target, { speed, trail }),
+//                         underline(target, { passes }), circle(target, { loops }), off(). target is a CSS selector,
+//                         locator or point {x, y}; underline and circle take an element (its box) or a box
+//                         {x, y, width, height}. While it is on, glide moves the laser and click clicks under it.
 //   recStart(name, opts)  start a CDP screencast of the page; it keeps running across navigation and reload
 //   recStop()             stop, draw the pointer, key and caption labels -> videos/<name>.mp4
 //
@@ -19,6 +23,7 @@ import fs from 'fs';
 import path from 'path';
 import { spawn } from 'child_process';
 import { LASER } from './laser-model.mjs';
+import { createLaser } from './laser-control.mjs';
 import { GAP, LABEL, POINTER, RIPPLE, draw, overlayAt, pipeFrames } from './overlay.mjs';
 
 const now = () => Date.now() / 1000;
@@ -73,6 +78,47 @@ export function installBackgroundRecording(h, { context, OUT, sleep, log }) {
     return { x, y };
   };
 
+  // Box of an element (scrolled into view) or a box passed in directly.
+  const boxOf = async (target, p) => {
+    if (target && typeof target === 'object' && !('boundingBox' in target) && 'width' in target) return target;
+    const loc = typeof target === 'string' ? p.locator(target).first() : target;
+    await loc.waitFor({ state: 'visible', timeout: 5000 });
+    await loc.scrollIntoViewIfNeeded();
+    return loc.boundingBox();
+  };
+
+  // The laser takes over glide and click while it is on. It starts from the original dot glide, not the redirected one.
+  const dotGlide = h.glide;
+  const dotClick = h.click;
+  const laser = createLaser({
+    note,
+    sleep,
+    dot: {
+      glide: (x, y) => dotGlide(x, y),
+      at: () => rec.cursor,
+      place: (x, y) => { note({ type: 'move', x, y }); rec.cursor = [x, y]; },
+    },
+    mouse: { move: (x, y) => h.page.mouse.move(x, y), click: (x, y, o) => h.page.mouse.click(x, y, o) },
+  });
+  h.glide = (x, y, p, o) => (laser.isOn() ? laser.move({ x, y }) : dotGlide(x, y, p, o));
+  h.click = async (target, opts = {}) => {
+    if (!laser.isOn()) return dotClick(target, opts);
+    const { fx = 0.5, fy = 0.5, count = 1, right = false, settle = 250, p = h.page } = opts;
+    await waitGap();
+    const pt = await pointOf(target, p, fx, fy);
+    await laser.click(pt, { clickCount: count, button: right ? 'right' : 'left', delay: 60 });
+    await sleep(settle);
+    done();
+    return pt;
+  };
+  h.laser = {
+    on: async (target) => laser.on(await pointOf(target, h.page, 0.5, 0.5)),
+    move: async (target, opts) => laser.move(await pointOf(target, h.page, 0.5, 0.5), opts),
+    underline: async (target, opts) => laser.underline(await boxOf(target, h.page), opts),
+    circle: async (target, opts) => laser.circle(await boxOf(target, h.page), opts),
+    off: () => laser.off(),
+  };
+
   h.key = async (key, p = h.page) => { await waitGap(); note({ type: 'key', text: key }); await p.keyboard.press(key); await sleep(250); done(); };
   h.mark = (text, dur, { at = 'bottom' } = {}) => note({ type: 'mark', text, dur, at });
 
@@ -106,6 +152,7 @@ export function installBackgroundRecording(h, { context, OUT, sleep, log }) {
     if (!r) throw new Error('not recording');
     await sleep(tail * 1000);
     rec.active = null;
+    laser.reset();
     await r.cdp.send('Page.stopScreencast');
     await r.cdp.detach().catch(() => {});
     if (!r.frames.length) throw new Error('screencast produced no frames');
