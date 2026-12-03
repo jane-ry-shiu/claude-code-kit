@@ -59,6 +59,15 @@ test('marks are clipped to a scrolling ancestor', { skip }, async () => {
   assert.ok(box.width > 50);
 });
 
+test('marks are clipped when the target itself scrolls', { skip }, async () => {
+  await page.evaluate(() => { const p = document.createElement('pre'); p.id = 'selfscroll'; p.style.cssText = 'width:200px;overflow:auto;margin:16px 0'; p.textContent = 'a very long line of preformatted text that overflows its own box'; document.body.insertBefore(p, document.querySelector('#spacer')); });
+  await h.highlight('#selfscroll', { text: true });
+  const box = await page.locator('.__fx').boundingBox();
+  const c = await page.locator('#selfscroll').boundingBox();
+  assert.ok(box.x + box.width <= c.x + c.width + 0.5, `${box.x + box.width} > ${c.x + c.width}`);
+  assert.ok(box.width > 50);
+});
+
 test('wrapped text gets one mark per line', { skip }, async () => {
   const rs = await h.highlight('#wrap', { text: true });
   assert.equal(await count(), 2);

@@ -16,9 +16,9 @@ export const EFFECTS = {
 /** Marks for each element: the text (or element) rects per visual line, clipped to clipping ancestors. */
 function pageMeasure(els, o) {
   const out = [];
-  const clip = (e, b) => {
+  const clip = (from, b) => {
     let l = b.left, r = b.right;
-    for (let p = e.parentElement; p; p = p.parentElement) {
+    for (let p = from; p; p = p.parentElement) {
       if (/(auto|scroll|hidden|clip)/.test(getComputedStyle(p).overflowX)) { const q = p.getBoundingClientRect(); l = Math.max(l, q.left); r = Math.min(r, q.right); }
     }
     return { l, r };
@@ -47,16 +47,18 @@ function pageMeasure(els, o) {
     return groups;
   };
   for (const e of els) {
-    let boxes;
+    let boxes, from = e;
     if (o.text === undefined || o.text === false) boxes = [e.getBoundingClientRect()];
     else {
       const g = textRange(e, o.text);
       if (!g) continue;
       boxes = lines([...g.getClientRects()]);
+      const ca = g.commonAncestorContainer;
+      from = ca.nodeType === 1 ? ca : ca.parentElement;
     }
     for (const b of boxes) {
-      const text = clip(e, { left: b.left, right: b.right });
-      const padded = clip(e, { left: b.left - o.padX, right: b.right + o.padX });
+      const text = clip(from, { left: b.left, right: b.right });
+      const padded = clip(from, { left: b.left - o.padX, right: b.right + o.padX });
       const lo = o.inset, hi = innerWidth - o.inset;
       const ml = Math.max(padded.l, lo), mr = Math.min(padded.r, hi);
       if (text.r - text.l <= 0 || mr - ml <= 0) continue;
