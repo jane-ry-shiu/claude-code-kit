@@ -17,11 +17,16 @@ export const EFFECTS = {
 function pageMeasure(els, o) {
   const out = [];
   const clip = (from, b) => {
-    let l = b.left, r = b.right;
+    let l = b.left, r = b.right, t = b.top, bt = b.bottom;
     for (let p = from; p; p = p.parentElement) {
-      if (/(auto|scroll|hidden|clip)/.test(getComputedStyle(p).overflowX)) { const q = p.getBoundingClientRect(); l = Math.max(l, q.left); r = Math.min(r, q.right); }
+      const cs = getComputedStyle(p), clips = /(auto|scroll|hidden|clip)/;
+      const cx = clips.test(cs.overflowX), cy = clips.test(cs.overflowY);
+      if (!cx && !cy) continue;
+      const q = p.getBoundingClientRect();
+      if (cx) { l = Math.max(l, q.left); r = Math.min(r, q.right); }
+      if (cy) { t = Math.max(t, q.top); bt = Math.min(bt, q.bottom); }
     }
-    return { l, r };
+    return { l, r, t, b: bt };
   };
   const textRange = (e, text) => {
     const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
@@ -57,13 +62,12 @@ function pageMeasure(els, o) {
       from = ca.nodeType === 1 ? ca : ca.parentElement;
     }
     for (const b of boxes) {
-      const text = clip(from, { left: b.left, right: b.right });
-      const padded = clip(from, { left: b.left - o.padX, right: b.right + o.padX });
+      const text = clip(from, { left: b.left, right: b.right, top: b.top, bottom: b.bottom });
+      const padded = clip(from, { left: b.left - o.padX, right: b.right + o.padX, top: b.top - o.padY, bottom: b.bottom + o.padY });
       const lo = o.inset, hi = innerWidth - o.inset;
       const ml = Math.max(padded.l, lo), mr = Math.min(padded.r, hi);
-      if (text.r - text.l <= 0 || mr - ml <= 0) continue;
-      const height = b.bottom - b.top;
-      out.push({ x: text.l, y: b.top, w: text.r - text.l, h: height, mark: { x: ml, y: b.top - o.padY, w: mr - ml, h: height + 2 * o.padY } });
+      if (text.r - text.l <= 0 || text.b - text.t <= 0 || mr - ml <= 0 || padded.b - padded.t <= 0) continue;
+      out.push({ x: text.l, y: text.t, w: text.r - text.l, h: text.b - text.t, mark: { x: ml, y: padded.t, w: mr - ml, h: padded.b - padded.t } });
     }
   }
   return out;
@@ -162,7 +166,7 @@ export function effectsInstallSource() {
   };
   h.spotlight = async (targets, { text, pad = E.spotlight.pad, p = h.page } = {}) => {
     const rects = await prepare('h.spotlight', targets, p, text, 0);
-    const sides = typeof pad === 'number' ? { top: pad, right: pad, bottom: pad, left: pad } : { top: 0, right: 0, bottom: 0, left: 0, ...pad };
+    const sides = typeof pad === 'number' ? { top: pad, right: pad, bottom: pad, left: pad } : { top: E.spotlight.pad, right: E.spotlight.pad, bottom: E.spotlight.pad, left: E.spotlight.pad, ...pad };
     await p.evaluate(pageDraw, { kind: 'spot', rects, sp: E.spotlight, pad: sides, z: E.z, threshold: E.scrollThreshold });
     await p.waitForTimeout(E.spotlight.fadeMs + 50);
   };

@@ -138,6 +138,33 @@ test('spotlight accepts per-side padding', { skip }, async () => {
   assert.ok(Math.abs(box.height - (a.height + 8)) < 1.5);
 });
 
+test('naming one pad side keeps the default on the others', { skip }, async () => {
+  await h.spotlight('#l1', { pad: { left: 40 } });
+  const a = await page.locator('#l1').boundingBox();
+  const box = await page.locator('.__fx').boundingBox();
+  assert.ok(Math.abs(box.x - (a.x - 40)) < 1.5, `left ${box.x} vs ${a.x - 40}`);
+  assert.ok(Math.abs(box.y - (a.y - 8)) < 1.5, 'top');
+  assert.ok(Math.abs(box.x + box.width - (a.x + a.width + 8)) < 1.5, 'right');
+  assert.ok(Math.abs(box.y + box.height - (a.y + a.height + 8)) < 1.5, 'bottom');
+});
+
+test('a mark is clipped to a vertically scrolling box and one scrolled out is not drawn', { skip }, async () => {
+  await page.evaluate(() => {
+    const b = document.createElement('div');
+    b.id = 'vbox'; b.style.cssText = 'height:100px;width:300px;overflow-y:auto;border:1px solid #999;margin-top:16px';
+    b.innerHTML = [1, 2, 3, 4, 5].map((i) => `<div id="in${i}" style="height:60px">item ${i}</div>`).join('');
+    document.body.insertBefore(b, document.querySelector('#spacer'));
+  });
+  await h.highlight(['#in1', '#in2', '#in5']);
+  const c = await page.locator('#vbox').boundingBox();
+  const boxes = await page.locator('.__fx').evaluateAll((ns) => ns.map((n) => n.getBoundingClientRect().toJSON()));
+  assert.equal(boxes.length, 2, 'the target scrolled out of the box gets no mark');
+  for (const b of boxes) {
+    assert.ok(b.top >= c.y - 0.5 && b.bottom <= c.y + c.height + 0.5, `${b.top}-${b.bottom} outside ${c.y}-${c.y + c.height}`);
+  }
+  assert.ok(boxes[1].height < 60, 'the half visible one is cut at the edge');
+});
+
 test('rejects quickly for a missing target', { skip }, async () => {
   const t0 = Date.now();
   await assert.rejects(h.highlight('#nope'), /#nope/);
