@@ -11,7 +11,8 @@
 //   laser                 a laser pointer in place of the dot: on(target), move(target, { speed, trail }),
 //                         underline(target, { passes }), circle(target, { loops }), off(). target is a CSS selector,
 //                         locator or point {x, y}; underline and circle take an element (its box) or a box
-//                         {x, y, width, height}. While it is on, glide moves the laser and click clicks under it.
+//                         {x, y, width, height}. on and move rest just right of an element's text. While it is on,
+//                         glide moves the laser and click clicks under it.
 //   recStart(name, opts)  start a CDP screencast of the page; it keeps running across navigation and reload
 //   recStop()             stop, draw the pointer, key and caption labels -> videos/<name>.mp4
 //
@@ -23,7 +24,7 @@ import fs from 'fs';
 import path from 'path';
 import { spawn } from 'child_process';
 import { LASER } from './laser-model.mjs';
-import { createLaser, boxOf } from './laser-control.mjs';
+import { createLaser, boxOf, restBeside } from './laser-control.mjs';
 import { GAP, LABEL, POINTER, RIPPLE, draw, overlayAt, pipeFrames } from './overlay.mjs';
 
 const now = () => Date.now() / 1000;
@@ -102,9 +103,22 @@ export function installBackgroundRecording(h, { context, OUT, sleep, log }) {
     done();
     return pt;
   };
+  // A point as given; an element's text gives the spot just right of its last line, anything else its centre.
+  const restOf = async (target, p) => {
+    const centre = await pointOf(target, p, 0.5, 0.5);
+    if (centre === target) return centre;
+    const loc = typeof target === 'string' ? p.locator(target).first() : target;
+    const { rects, width } = await loc.evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const list = el.textContent.trim() ? [...range.getClientRects()] : [];
+      return { rects: list.map((r) => ({ x: r.x, y: r.y, width: r.width, height: r.height })), width: innerWidth };
+    });
+    return restBeside(rects, width) ?? centre;
+  };
   h.laser = {
-    on: async (target) => laser.on(await pointOf(target, h.page, 0.5, 0.5)),
-    move: async (target, opts) => laser.move(await pointOf(target, h.page, 0.5, 0.5), opts),
+    on: async (target) => laser.on(await restOf(target, h.page)),
+    move: async (target, opts) => laser.move(await restOf(target, h.page), opts),
     underline: async (target, opts) => laser.underline(await boxOf(target, h.page), opts),
     circle: async (target, opts) => laser.circle(await boxOf(target, h.page), opts),
     off: () => laser.off(),

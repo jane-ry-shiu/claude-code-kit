@@ -36,13 +36,21 @@ requester marked.
 ### Screen effects
 
 Marks go in the same brackets: 「（螢光筆標出 owner 和 system 兩行）」, 「（聚光燈框出 spec 整段）」,
-「（收掉螢光筆）」, 「（打開雷射筆，停在標題旁邊）」, 「（雷射筆在這句重點底下來回劃線）」,
-「（雷射筆圈出圖上的 Backstage）」, 「（雷射筆移到右下角的流程圖，停住）」, 「（按右方向鍵換下一張）」,
-「（關掉雷射筆）」.
+「（收掉螢光筆）」, 「（打開雷射筆，停在標題句尾）」, 「（雷射筆移到第二條句尾）」,
+「（雷射筆在「共用套件」底下來回劃線）」, 「（雷射筆圈出圖上的 Backstage）」,
+「（按右方向鍵換下一張，雷射筆移到標題句尾）」, 「（關掉雷射筆）」.
 
 - **Laser for presentations, yellow dot for demo pages.** A presentation segment turns the laser on at its first
   sentence and keeps it on throughout, slide changes included. The sentence that switches to a page to demonstrate turns
   it off: 「（關掉雷射筆，切到 GitHub）」. Nothing else turns it off.
+- **The laser rests at the end of the line being talked about**, just right of its last character, so it shows where the
+  talk is and covers no text. It moves when the talk reaches another line; every further sentence about the same line
+  has no laser action, and the laser stays where it is:
+  `10. 第二個是別人重現不出來。（雷射筆移到第二條句尾）`
+  `11. 請同事幫忙看，他的帳號和資料跟我不一樣，看到的畫面也就不一樣。`
+- **A laser underline covers a few key words inside one line; a circle covers one number or one part of a picture.** Use
+  one where the sentence stresses exactly that. Titles and whole lines get the resting laser. Most slides need no
+  underline or circle.
 - **Highlighter and spotlight only when the screen is busy** (long code, config, documents, dense tables) so the viewer
   cannot find the subject at first glance. Simple screens need none.
 - **Which:** highlighter for exact lines or rows the sentence names; spotlight for a large region the sentence

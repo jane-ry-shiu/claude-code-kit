@@ -4,7 +4,7 @@
 //   dot        { glide(x, y), at(), place(x, y) }       the drawn yellow dot; place logs one move and sets the cursor
 //   mouse      { move(x, y), click(x, y, opts) }        the page's Playwright mouse
 // While the laser is on the real pointer is parked off-screen, so a hover state never fights the drawn laser.
-import { LASER, circlePath, linePath, underlinePath } from './laser-model.mjs';
+import { LASER, circlePath, linePath, underPath, underlinePath } from './laser-model.mjs';
 
 // Box of an element (scrolled into view) or a box passed in directly. A bare point has no extent to underline or circle.
 export const boxOf = async (target, p) => {
@@ -17,6 +17,17 @@ export const boxOf = async (target, p) => {
   await loc.waitFor({ state: 'visible', timeout: 5000 });
   await loc.scrollIntoViewIfNeeded();
   return loc.boundingBox();
+};
+
+// Where the laser rests for a piece of text: REST px right of its last line, so it marks the line without covering it.
+// rects are the text's line boxes; null when there are none (an image, an empty element).
+const REST = 25;
+export const restBeside = (rects, viewportWidth) => {
+  const lines = rects.filter((r) => r.width > 0 && r.height > 0);
+  if (!lines.length) return null;
+  const low = lines.reduce((a, r) => (r.y + r.height > a.y + a.height ? r : a));
+  const right = Math.max(...lines.filter((r) => r.y + r.height > low.y + low.height / 2).map((r) => r.x + r.width));
+  return { x: Math.min(right + REST, viewportWidth - 12), y: low.y + low.height / 2 };
 };
 
 export const PARK = { x: -200, y: -200 };
@@ -36,7 +47,7 @@ export function createLaser({ note, sleep, dot, mouse }) {
     pos = pts.at(-1);
   };
 
-  const move = async (pt, { speed = LASER.speed, trail = true } = {}) => {
+  const move = async (pt, { speed = LASER.speed, trail = false } = {}) => {
     needOn('move');
     await path(linePath(pos, pt, speed), { trail });
   };
@@ -81,12 +92,16 @@ export function createLaser({ note, sleep, dot, mouse }) {
       await mouse.move(last.x, last.y);
     },
 
-    // Gestures: the head goes to the gesture's first point, then draws it.
-    async underline(box, { passes = 3 } = {}, rnd = Math.random) {
+    // Gestures: the head goes to the gesture's first point, then draws it. Only the drawing leaves a trail.
+    // Resting beside the line it underlines, the laser goes there and back below the text instead of across it.
+    async underline(box, { passes = 4 } = {}, rnd = Math.random) {
       needOn('underline');
-      const pts = underlinePath(box, { passes }, rnd);
-      await move(pts[0]);
+      const rest = pos;
+      const beside = rest.x > box.x + box.width && rest.y > box.y && rest.y < box.y + box.height;
+      const pts = underlinePath(box, { passes, fromRight: beside }, rnd);
+      await (beside ? path(underPath(rest, pts[0]), { trail: false }) : move(pts[0]));
       await path(pts);
+      if (beside) await path(underPath(rest, pos).reverse(), { trail: false });
     },
     async circle(box, { loops = 3 } = {}, rnd = Math.random) {
       needOn('circle');

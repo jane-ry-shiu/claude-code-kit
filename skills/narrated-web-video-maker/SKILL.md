@@ -67,7 +67,8 @@ Three effects help the viewer find the subject on a busy screen; each is one cal
 - One effect per sentence: a second one in the same sentence is on screen too briefly. Split the sentence.
 - Layering, bottom to top: page, highlighter or spotlight, yellow dot or laser, subtitles. Keep the target above the
   subtitle.
-- Laser for presentation segments, yellow dot for demo pages. While the laser is on there is no dot, and a click shows a
+- Laser for presentation segments, yellow dot for demo pages. The laser rests just right of the line being talked about
+  and stays there until the talk reaches another line; underline a few words, circle one number or picture part. While the laser is on there is no dot, and a click shows a
   small red ripple. Change slides with keys (`page.keyboard.press('ArrowRight')`). Needs the background recorder, which this
   skill uses.
 
