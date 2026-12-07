@@ -1,11 +1,46 @@
 # Writing rules
 
 A sentence is one thing said in everyday spoken Traditional Chinese, true of the page on screen, and short enough for
-one subtitle (two lines of at most 28 characters; the checker measures it the way the recorder splits it). Spoken does
-not mean padded: the subtitle shows every word.
+one subtitle (two lines of at most 28 characters; the checker measures it the way the recorder splits it).
 
 The examples come from a script about Backstage, a public developer portal; the "before" column is a real draft its
 requester marked.
+
+## Modes
+
+Every script has one mode, plus the tone the requester asked for, on one unnumbered line under its title:
+`mode: 口語模式，輕鬆`. The rest of this file holds in both modes, except the one rule marked 專業模式.
+
+| | 專業模式 | 口語模式 |
+|---|---|---|
+| For | teaching or presenting a product: 教學, 操作示範, 功能介紹 | telling colleagues what the narrator did and what came of it: 心得分享 |
+| Sounds like | a clear guide: every sentence carries new information | the narrator talking to colleagues: each point comes with what a person adds while explaining it |
+
+### 口語模式
+
+Say each point the way the narrator would tell a colleague, then add what they would naturally add there. Over the
+script that makes about a fifth more text than 專業模式 for the same points.
+
+| What a person adds | 專業模式 | 口語模式 |
+|---|---|---|
+| The reason, or what goes wrong otherwise | 再換成修改後的版本，用完全一樣的步驟再做一次。 | 再換成改完的版本，一模一樣的步驟，再走一次。／步驟一定要一樣，這樣結果不同的時候，才知道是這次改動造成的。 |
+| The question the listener has by now, then its answer | 不過這個修正本身，造成了新的問題。 | 看到這邊，感覺應該都修好了，對吧？／結果沒有，這個修正本身，又造成了一個新問題。 |
+| A remark of the narrator's own | 第二組，是把選單的 19 個頁面全部走一遍。 | 第二組，是它把選單的 19 個頁面，全部走了一遍。／說真的，要我自己一頁一頁點完，我大概不會想做。 |
+
+- Each sentence follows from the one before it (那, 結果, 不過, 所以), with a different link each time.
+- The narrator's experiences and feelings come from the requester: what they said, or wrote in their documents. A
+  remark you made up goes on the list they get with the script, to keep or strike.
+
+### Tone
+
+The tone is whatever the requester asked for, in their own words, in either mode. It changes the wording and the
+remarks; the points, their order and the facts stay. One point in three tones of 口語模式:
+
+| Tone | 兩次的步驟要一樣 |
+|---|---|
+| 輕鬆 | 步驟一定要一樣，這樣結果不同的時候，才知道是這次改動造成的。 |
+| 幽默 | 步驟一定要一樣，不然結果不同的時候，都不知道該怪程式，還是怪自己手滑。 |
+| 像嚴肅的老師 | 這一點請特別注意，兩次的步驟必須一樣，不一樣的話，結果就不能拿來比較。 |
 
 ## How each sentence is written
 
@@ -13,7 +48,7 @@ requester marked.
 |---|---|---|
 | Name a thing by what it is and what the viewer does with it. A label the viewer has to decode (portal, endpoint, node, domain) is replaced or explained once. | 這支影片帶你認識 Backstage，公司內部的開發者入口。 | 這支影片介紹 Backstage。它是公司內部的一個網站，專門用來查各個服務的資料。 |
 | Start with the thing on screen or being talked about, then say what it is. | 首頁就是 Catalog。 | Catalog 是 Backstage 的首頁。 |
-| Every sentence tells the viewer something they could not guess. Give the real scope instead of a bare 所有 or 相關. | 點左邊的 APIs，可以瀏覽所有 API。 | 點左邊的 APIs，可以瀏覽所有已經登記在 Backstage 上的 API。 |
+| Give the real scope instead of a bare 所有 or 相關. 專業模式: every sentence also tells the viewer something they could not guess. | 點左邊的 APIs，可以瀏覽所有 API。 | 點左邊的 APIs，可以瀏覽所有已經登記在 Backstage 上的 API。 |
 | A page the viewer has not used before gets what it is for, who reads or uses it, and what is in it, each with a real example from the screen. | Docs 收錄各個服務的技術文件，文件跟程式碼放在一起，所以會跟著程式碼一起更新。 | Docs 是放技術文件的地方，每份文件都屬於一個服務。／文件是寫給要修改或串接這個服務的人看，例如前端要串接後端的 API 之前，可以先來這裡看。／清單列出已經寫好文件的服務，例如 Shipping Backend 和 Billing Portal。／這份文件說明這個服務在做什麼，還有怎麼在自己的電腦上跑起來。 |
 | An operation that takes a choice or an input names one real value the viewer sees happen. | 左邊的 Kind 用來切換要看哪一類，預設的 Component，指的是服務、網站和共用套件。 | 左邊的 Kind 用來切換要看哪一類，例如選 API，清單就只剩下 API。／預設的 Component，指的是服務、網站和共用套件。 |
 | Put the real verb in front; 進行 in front of a verb adds words and no meaning. (進行 meaning "in progress" is fine: 進行中.) | 點 Save 進行儲存。 | 點 Save 儲存。 |
