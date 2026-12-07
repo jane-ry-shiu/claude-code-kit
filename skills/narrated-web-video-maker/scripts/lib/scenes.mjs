@@ -1,17 +1,39 @@
 import vm from 'node:vm';
 import { pathToFileURL } from 'node:url';
 import { splitCueParts } from './cues.mjs';
+import { readingProblems } from './readings.mjs';
 
 const isExpression = (src) => { try { new vm.Script(`(${src})`); return true; } catch { return false; } };
 
 const AZURE_VOICE_NAME = /^[a-z]{2,3}-[A-Za-z]{2,4}-\S+$/;
+const AZURE_LOCALE = /^[a-z]{2,3}-[A-Za-z]{2,4}$/;
 
-function voiceProblems(voice) {
+/** Problems with a `pronounce` map, each prefixed with `label` (the scene file's `pronounce` or a voice's `voice.pronounce`). */
+function pronounceProblems(map, label) {
+  if (map === undefined) return [];
+  if (!(map && typeof map === 'object' && !Array.isArray(map)
+    && Object.entries(map).every(([k, v]) => k.trim() && typeof v === 'string' && v.trim()))) {
+    return [`${label} must map each word to non-empty text the voice says instead, e.g. { AI: '誒哎' }`];
+  }
+  return Object.entries(map).flatMap(([word, said]) => readingProblems(said).map((m) => `${label} ${word}: ${m}`));
+}
+
+/** Problems with a voice object: a scene file's `voice` or the personal final voice. */
+export function voiceProblems(voice) {
   if (voice === undefined) return [];
+  return [...voiceShapeProblems(voice), ...(voice && typeof voice === 'object' ? pronounceProblems(voice.pronounce, 'voice.pronounce') : [])];
+}
+
+function voiceShapeProblems(voice) {
   if (voice?.engine === 'azure') {
     const p = [];
     if (typeof voice.name !== 'string' || !AZURE_VOICE_NAME.test(voice.name)) p.push("voice.name must be an Azure voice short name, e.g. 'zh-TW-HsiaoChenNeural'");
     if (voice.rate !== undefined && typeof voice.rate !== 'string') p.push("voice.rate must be a string, e.g. '+10%'");
+    if (voice.pitch !== undefined && typeof voice.pitch !== 'string') p.push("voice.pitch must be a string, e.g. '+5%'");
+    if (voice.lang !== undefined && (typeof voice.lang !== 'string' || !AZURE_LOCALE.test(voice.lang))) p.push("voice.lang must be a locale, e.g. 'zh-TW'");
+    if (voice.temperature !== undefined && !(typeof voice.temperature === 'number' && voice.temperature >= 0 && voice.temperature <= 1)) {
+      p.push('voice.temperature must be a number from 0 to 1, e.g. 0.1');
+    }
     return p;
   }
   if (voice && 'command' in voice && voice.engine === undefined) {
@@ -33,11 +55,7 @@ function problemsOf(sf) {
   }
   if (!Array.isArray(sf.scenes) || !sf.scenes.length) p.push('no scenes');
   p.push(...voiceProblems(sf.voice));
-  const pr = sf.pronounce;
-  if (pr !== undefined && !(pr && typeof pr === 'object' && !Array.isArray(pr)
-    && Object.entries(pr).every(([k, v]) => k.trim() && typeof v === 'string' && v.trim()))) {
-    p.push("pronounce must map each word to non-empty text the voice says instead, e.g. { AI: '誒哎' }");
-  }
+  p.push(...pronounceProblems(sf.pronounce, 'pronounce'));
   (sf.scenes || []).forEach((scene, i) => {
     if (!Array.isArray(scene.sentences) || !scene.sentences.length) p.push(`scene ${i}: no sentences`);
     (scene.sentences || []).forEach((s, j) => {
@@ -72,7 +90,7 @@ function pauseAfter(isLastInSentence, isLastInScene) {
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
- * A function that rewrites spoken text with the scene file's `pronounce` map: each word is replaced by what the voice
+ * A function that rewrites spoken text with a `pronounce` map: each word is replaced by what the voice
  * should say. A word that starts or ends with a letter or digit only matches where it is not part of a longer word.
  */
 function pronouncer(map = {}) {
@@ -83,9 +101,15 @@ function pronouncer(map = {}) {
   return (s) => s.replace(re, (w) => map[w]);
 }
 
-/** Cues in play order, each with the pause after it; a sentence's action (as source text) rides on its first cue. */
-export function buildCues(sf) {
-  const pronounce = pronouncer(sf.pronounce);
+/**
+ * Cues in play order, each with the pause after it; a sentence's action (as source text) rides on its first cue.
+ * Spoken text applies the scene file's `pronounce` map first, then the voice's (fixes for that voice's own quirks) to
+ * what is left, so a voice entry never takes a word away from a scene entry it overlaps (`，AI` against `AI`).
+ */
+export function buildCues(sf, voice) {
+  const forScene = pronouncer(sf.pronounce);
+  const forVoice = pronouncer(voice?.pronounce);
+  const pronounce = (s) => forVoice(forScene(s));
   return sf.scenes.flatMap((scene, i) => scene.sentences.flatMap((s, j, sentences) => {
     const parts = splitCueParts(s.say);
     return parts.map(({ text, spoken: said }, k) => {

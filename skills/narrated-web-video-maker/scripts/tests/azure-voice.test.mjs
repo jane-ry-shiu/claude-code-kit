@@ -12,7 +12,8 @@ const VOICE = Object.freeze({ engine: 'azure', name: 'zh-TW-HsiaoChenNeural' });
 const KEY = 'k'.repeat(32);
 const noSleep = async () => {};
 
-const wavBytes = () => execFileSync('ffmpeg', ['-loglevel', 'error', '-f', 'lavfi', '-i', 'sine=d=1.2', '-ar', '48000', '-ac', '1', '-f', 'wav', '-']);
+/** A 1.2 s take that ends in silence, as speech does (a tone up to the last sample would count as end noise). */
+const wavBytes = () => execFileSync('ffmpeg', ['-loglevel', 'error', '-f', 'lavfi', '-i', 'sine=d=1,apad=pad_dur=0.2', '-ar', '48000', '-ac', '1', '-f', 'wav', '-']);
 
 /** A fake Azure TTS endpoint that answers each request with the next reply in `replies`. */
 function fakeAzure(replies) {
@@ -47,6 +48,28 @@ test('azureSsml wraps the text in prosody when a rate is given', () => {
   assert.match(azureSsml('你好', { ...VOICE, rate: '+10%' }), /<prosody rate='\+10%'>你好<\/prosody>/);
 });
 
+test('azureSsml puts pitch and rate in one prosody', () => {
+  assert.match(azureSsml('你好', { ...VOICE, rate: '+10%', pitch: '+5%' }), /<prosody rate='\+10%' pitch='\+5%'>你好<\/prosody>/);
+  assert.match(azureSsml('你好', { ...VOICE, pitch: '+5%' }), /<prosody pitch='\+5%'>你好<\/prosody>/);
+});
+
+test('azureSsml tells a multilingual voice which language to speak', () => {
+  const ssml = azureSsml('打開 API Hub', { engine: 'azure', name: 'en-US-JennyMultilingualNeural', lang: 'zh-TW', pitch: '+5%' });
+  assert.match(ssml, /<speak [^>]*xml:lang='en-US'/);
+  assert.match(ssml, /<voice name='en-US-JennyMultilingualNeural'><lang xml:lang='zh-TW'><prosody pitch='\+5%'>打開 API Hub<\/prosody><\/lang><\/voice>/);
+});
+
+test('azureSsml passes a temperature to an HD voice as a voice parameter', () => {
+  const ssml = azureSsml('你好', { engine: 'azure', name: 'zh-CN-Xiaochen:DragonHDFlashLatestNeural', rate: '+15%', temperature: 0.1 });
+  assert.match(ssml, /<voice name='zh-CN-Xiaochen:DragonHDFlashLatestNeural' parameters='temperature=0\.1'><prosody rate='\+15%'>你好<\/prosody><\/voice>/);
+  assert.match(azureSsml('你好', { engine: 'azure', name: 'zh-CN-Xiaochen:DragonHDFlashLatestNeural', temperature: 0 }), /parameters='temperature=0'/);
+  assert.doesNotMatch(azureSsml('你好', VOICE), /parameters/);
+});
+
+test('azureSsml voices a marked reading as an Azure phoneme', () => {
+  assert.match(azureSsml('PR 九八五{一|yi 1}', VOICE), /PR 九八五<phoneme alphabet='sapi' ph='yi 1'>一<\/phoneme><\/voice>/);
+});
+
 test('azureCredentials prefers the environment and builds the regional endpoint', () => {
   const c = azureCredentials({ AZURE_SPEECH_KEY: KEY, AZURE_SPEECH_REGION: 'eastasia' }, () => 'from-keychain');
   assert.deepEqual(c, { key: KEY, region: 'eastasia', endpoint: 'https://eastasia.tts.speech.microsoft.com/cognitiveservices/v1' });
@@ -64,9 +87,9 @@ test('azureCredentials uses AZURE_SPEECH_ENDPOINT when set', () => {
   assert.equal(c.endpoint, 'https://x.example/v1');
 });
 
-test('azureCredentials says how to store a missing key and how to switch to Meijia', () => {
+test('azureCredentials says how to store a missing key and how to make a Meijia video', () => {
   assert.throws(() => azureCredentials({ AZURE_SPEECH_REGION: 'eastasia' }, () => null),
-    (e) => /AZURE_SPEECH_KEY/.test(e.message) && /kit-secret set/.test(e.message) && /--voice mac/.test(e.message));
+    (e) => /AZURE_SPEECH_KEY/.test(e.message) && /kit-secret set/.test(e.message) && /without --final/.test(e.message));
   assert.throws(() => azureCredentials({ AZURE_SPEECH_KEY: KEY }, () => null), /AZURE_SPEECH_REGION/);
 });
 
@@ -111,7 +134,7 @@ test('azureSynthesize gives up after four retries and names both the minute limi
   const fake = await fakeAzure([{ status: 429 }]);
   try {
     await assert.rejects(azureSynthesize('你好', VOICE, fake.creds, { sleep: noSleep }),
-      (e) => /20 requests a minute/.test(e.message) && /monthly/.test(e.message) && /--voice mac/.test(e.message));
+      (e) => /20 requests a minute/.test(e.message) && /monthly/.test(e.message) && /without --final/.test(e.message));
     assert.equal(fake.requests.length, 5);
   } finally { fake.server.close(); }
 });
@@ -129,7 +152,7 @@ test('azureSynthesize explains a download cut off halfway', async () => {
   const creds = { key: KEY, region: 'eastasia', endpoint: `http://127.0.0.1:${server.address().port}/cognitiveservices/v1` };
   try {
     await assert.rejects(azureSynthesize('你好', VOICE, creds, { sleep: noSleep }),
-      (e) => /audio download from Azure was cut off/.test(e.message) && /--voice mac/.test(e.message));
+      (e) => /audio download from Azure was cut off/.test(e.message) && /without --final/.test(e.message));
   } finally { server.close(); }
 });
 
@@ -138,7 +161,7 @@ for (const [status, pattern] of [[401, /key or region/], [403, /key or region/],
     const fake = await fakeAzure([{ status, body: 'server says no' }]);
     try {
       await assert.rejects(azureSynthesize('你好', VOICE, fake.creds, { sleep: noSleep }),
-        (e) => pattern.test(e.message) && /--voice mac/.test(e.message) && !e.message.includes(KEY));
+        (e) => pattern.test(e.message) && /without --final/.test(e.message) && !e.message.includes(KEY));
       assert.equal(fake.requests.length, 1);
     } finally { fake.server.close(); }
   });
@@ -147,7 +170,7 @@ for (const [status, pattern] of [[401, /key or region/], [403, /key or region/],
 test('azureSynthesize explains an unreachable endpoint', async () => {
   const creds = { key: KEY, region: 'eastasia', endpoint: 'http://127.0.0.1:9/cognitiveservices/v1' };
   await assert.rejects(azureSynthesize('你好', VOICE, creds, { sleep: noSleep }),
-    (e) => /could not reach Azure/.test(e.message) && /--voice mac/.test(e.message));
+    (e) => /could not reach Azure/.test(e.message) && /without --final/.test(e.message));
 });
 
 test('voiceCue voices an azure cue into a 44.1 kHz mono wav', async () => {
@@ -182,21 +205,29 @@ test('describeVoice names the engine and voice', () => {
   assert.equal(describeVoice({ command: ['espeak', '{text}', '-w', '{out}.wav'] }), 'command espeak');
 });
 
-test('chooseVoice keeps the scene voice unless --voice mac asks for Meijia', async () => {
+test('a draft uses a free scene voice, otherwise Meijia, and never loads the personal voice', async () => {
   const { chooseVoice, DEFAULT_VOICE } = await import('../lib/voice.mjs');
-  assert.equal(chooseVoice(VOICE, undefined), VOICE);
-  assert.equal(chooseVoice(undefined, undefined), DEFAULT_VOICE);
-  assert.equal(chooseVoice(VOICE, 'mac'), DEFAULT_VOICE);
-  assert.throws(() => chooseVoice(VOICE, 'azure'), /--voice takes only "mac"/);
+  const free = { command: ['say', '-v', 'Meijia', '-r', '210', '-o', '{out}.aiff', '{text}'] };
+  const loadFinal = () => { throw new Error('loaded'); };
+  assert.equal(chooseVoice({ final: false, sceneVoice: free, loadFinal }), free);
+  assert.equal(chooseVoice({ final: false, sceneVoice: VOICE, loadFinal }), DEFAULT_VOICE);
+  assert.equal(chooseVoice({ final: false, loadFinal }), DEFAULT_VOICE);
 });
 
-test('the command line takes the scene file, the out dir and an optional --voice', async () => {
+test('a final uses the scene voice, then the personal voice, then Meijia', async () => {
+  const { chooseVoice, DEFAULT_VOICE } = await import('../lib/voice.mjs');
+  const mine = { engine: 'azure', name: 'zh-CN-Xiaochen:DragonHDFlashLatestNeural' };
+  assert.equal(chooseVoice({ final: true, sceneVoice: VOICE, loadFinal: () => mine }), VOICE);
+  assert.equal(chooseVoice({ final: true, loadFinal: () => mine }), mine);
+  assert.equal(chooseVoice({ final: true, loadFinal: () => undefined }), DEFAULT_VOICE);
+});
+
+test('the command line takes the scene file, the out dir and an optional --final', async () => {
   const { parseCli } = await import('../make-video.mjs');
-  assert.deepEqual(parseCli(['a.mjs', 'out']), { scenePath: 'a.mjs', outDir: 'out', voice: undefined });
-  assert.deepEqual(parseCli(['a.mjs', 'out', '--voice', 'mac']), { scenePath: 'a.mjs', outDir: 'out', voice: 'mac' });
-  assert.deepEqual(parseCli(['--voice=mac', 'a.mjs', 'out']), { scenePath: 'a.mjs', outDir: 'out', voice: 'mac' });
+  assert.deepEqual(parseCli(['a.mjs', 'out']), { scenePath: 'a.mjs', outDir: 'out', final: false });
+  assert.deepEqual(parseCli(['--final', 'a.mjs', 'out']), { scenePath: 'a.mjs', outDir: 'out', final: true });
+  assert.equal(parseCli(['a.mjs', 'out', '--voice', 'mac']), null);
   assert.equal(parseCli(['a.mjs']), null);
-  assert.equal(parseCli(['a.mjs', 'out', '--voice']), null);
 });
 
 test('azureCredentials trims stray whitespace and rejects a region that is not a region name', () => {
@@ -204,7 +235,7 @@ test('azureCredentials trims stray whitespace and rejects a region that is not a
   assert.equal(c.key, KEY);
   assert.equal(c.endpoint, 'https://eastasia.tts.speech.microsoft.com/cognitiveservices/v1');
   assert.throws(() => azureCredentials({ AZURE_SPEECH_KEY: KEY, AZURE_SPEECH_REGION: 'east asia' }, () => null),
-    (e) => /AZURE_SPEECH_REGION "east asia"/.test(e.message) && /eastasia/.test(e.message) && /--voice mac/.test(e.message));
+    (e) => /AZURE_SPEECH_REGION "east asia"/.test(e.message) && /eastasia/.test(e.message) && /without --final/.test(e.message));
 });
 
 test('azureCredentials reads each stored secret once', () => {
@@ -217,7 +248,7 @@ test('azureCredentials reads each stored secret once', () => {
 test('azureCredentials sends the key only over https, except to this machine', () => {
   const base = { AZURE_SPEECH_KEY: KEY, AZURE_SPEECH_REGION: 'eastasia' };
   assert.throws(() => azureCredentials({ ...base, AZURE_SPEECH_ENDPOINT: 'http://speech.example.com/v1' }, () => null),
-    (e) => /AZURE_SPEECH_ENDPOINT must be an https URL/.test(e.message) && /--voice mac/.test(e.message));
+    (e) => /AZURE_SPEECH_ENDPOINT must be an https URL/.test(e.message) && /without --final/.test(e.message));
   assert.throws(() => azureCredentials({ ...base, AZURE_SPEECH_ENDPOINT: 'not a url' }, () => null), /AZURE_SPEECH_ENDPOINT must be an https URL/);
   for (const ok of ['https://speech.example.com/v1', 'http://127.0.0.1:8080/tts', 'http://localhost/tts', 'http://[::1]:9/tts']) {
     assert.equal(azureCredentials({ ...base, AZURE_SPEECH_ENDPOINT: ok }, () => null).endpoint, ok);

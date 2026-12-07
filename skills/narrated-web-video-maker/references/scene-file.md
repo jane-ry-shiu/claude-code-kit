@@ -4,7 +4,7 @@ An ES module whose default export describes one video. `make-video.mjs` checks i
 
 | Field | Required | Meaning |
 |---|---|---|
-| `name` | yes | lower-case-with-dashes; the mp4 is `<name>.mp4` |
+| `name` | yes | lower-case-with-dashes; the draft is `<name>-draft.mp4`, the final `<name>.mp4` |
 | `site.baseUrl` | yes | origin of the site, e.g. `https://portal.example.com` |
 | `site.cookieSource` | no | CDP URL of the signed-in shared Chrome (`http://127.0.0.1:9222`); leave out for public sites |
 | `site.cookieHost` | no | host whose sign-in cookies are copied (cookies set on it or on a parent domain, e.g. `.example.com`); default: host name of `baseUrl` |
@@ -14,8 +14,8 @@ An ES module whose default export describes one video. `make-video.mjs` checks i
 | `site.secretPatterns` | no | extra regex sources to mask |
 | `start` | no | path opened before recording starts (default `/`) |
 | `viewport`, `scale` | no | default `1600x900`, `1.2` (a 1920×1080 video) |
-| `voice` | no | `{ engine: 'azure', name: 'zh-TW-HsiaoChenNeural', rate?: '+10%' }` (needs a key, see SKILL.md), or `{ command: [...] }` with `{text}` and `{out}` placeholders; default `say -v Meijia -r 200 -o {out}.aiff {text}`. `--voice mac` on the command line overrides it |
-| `pronounce` | no | words the voice reads wrong, mapped to what it should say instead: `{ AI: '誒哎', 9851: '九八五一' }`. Only the voice changes; subtitles keep the word. An English word or number matches only as a whole word (`AI` leaves `MAIL` alone) |
+| `voice` | no | `{ engine: 'azure', name: 'zh-TW-HsiaoChenNeural', rate?: '+10%', pitch?: '+5%', lang?: 'zh-TW', temperature?: 0.1, pronounce?: {...} }` (needs a key, see SKILL.md; `temperature` 0–1 is for HD voices), or `{ command: [...], pronounce?: {...} }` with `{text}` and `{out}` placeholders; `pronounce` here fixes that voice's own quirks. Used by `--final`, ahead of your personal final voice; a run without `--final` records the draft with Meijia, or with a `command` voice given here. Default `say -v Meijia -r 200 -o {out}.aiff {text}` |
+| `pronounce` | no | words the voice reads wrong, mapped to what it should say instead: `{ AI: '誒哎', 9851: '九八五一' }`. Only the voice changes; subtitles keep the word. An English word or number matches only as a whole word (`AI` leaves `MAIL` alone). With an Azure voice, a character the voice reads in the wrong tone or as the wrong reading can carry its reading in braces: pinyin with tone numbers, one syllable per character, `ü` written `v` — `{ 9851: '九八五{一|yi 1}', 行為: '{行|xing 2}為' }`. Other voices say the characters alone |
 | `scenes[].title` | yes | for your own reading; not shown |
 | `scenes[].sentences[].say` | yes | what is spoken and shown as subtitle(s) |
 | `scenes[].sentences[].do` | no | `async (page, h) => { … }` run while the sentence's first cue is spoken |

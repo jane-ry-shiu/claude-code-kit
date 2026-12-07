@@ -2,8 +2,9 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, realpathSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readingSsml } from './readings.mjs';
 
-const SWITCH_HINT = 'To voice this video with Meijia instead, rerun with --voice mac.';
+const SWITCH_HINT = 'For a Meijia video, run again without --final (the free draft).';
 /** Waits before each retry of a 429 without Retry-After; together they outlast the free tier's 60 s window. */
 const BACKOFF_MS = [5000, 15000, 30000, 60000];
 const MAX_RETRIES = BACKOFF_MS.length;
@@ -17,11 +18,21 @@ const xmlEscape = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(
 /** The locale part of an Azure voice short name: zh-TW-HsiaoChenNeural -> zh-TW. */
 export const voiceLocale = (name) => name.split('-').slice(0, 2).join('-');
 
-/** SSML that speaks `text` with the Azure voice `{ name, rate? }`. */
-export function azureSsml(text, { name, rate }) {
-  const body = rate ? `<prosody rate='${xmlEscape(rate)}'>${xmlEscape(text)}</prosody>` : xmlEscape(text);
+/**
+ * SSML that speaks `text` with the Azure voice `{ name, rate?, pitch?, lang?, temperature? }`.
+ * Marked readings (`{一|yi 1}`, see readings.mjs) become phonemes.
+ * `lang` tells a multilingual voice which language to speak (e.g. zh-TW); without it the voice guesses from the text.
+ * `temperature` (0–1, Azure's default 1) sets how much an HD voice varies from take to take. Azure accepts any
+ * parameter without complaint, so whether a voice honors it shows only in its takes: on Xiaochen HD Flash, 0.1
+ * cut the spread of take lengths to a half or less and gave fewer end noises.
+ */
+export function azureSsml(text, { name, rate, pitch, lang, temperature }) {
+  const prosody = [['rate', rate], ['pitch', pitch]].filter(([, v]) => v).map(([k, v]) => ` ${k}='${xmlEscape(v)}'`).join('');
+  const said = readingSsml(text, xmlEscape);
+  const spoken = prosody ? `<prosody${prosody}>${said}</prosody>` : said;
+  const body = lang ? `<lang xml:lang='${xmlEscape(lang)}'>${spoken}</lang>` : spoken;
   return `<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='${voiceLocale(name)}'>`
-    + `<voice name='${xmlEscape(name)}'>${body}</voice></speak>`;
+    + `<voice name='${xmlEscape(name)}'${temperature === undefined ? '' : ` parameters='temperature=${temperature}'`}>${body}</voice></speak>`;
 }
 
 function kitSecretPath() {
@@ -89,7 +100,7 @@ async function statusError(res, text, voice) {
   return fail(`Azure text to speech failed with HTTP ${res.status}.${said}`);
 }
 
-/** Voices `text` with the Azure voice `{ name, rate? }`; resolves to the RIFF wav bytes. */
+/** Voices `text` with the Azure voice `{ name, rate?, pitch?, lang? }`; resolves to the RIFF wav bytes. */
 export async function azureSynthesize(text, voice, creds, { sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
   const init = {
     method: 'POST',

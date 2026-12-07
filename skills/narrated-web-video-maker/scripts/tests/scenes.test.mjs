@@ -4,7 +4,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadScenes, buildCues } from '../lib/scenes.mjs';
+import { loadScenes, buildCues, voiceProblems } from '../lib/scenes.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 process.env.DEMO_URL = 'http://127.0.0.1:9';
@@ -80,10 +80,26 @@ test('an azure voice with a voice name is accepted', async () => {
   assert.deepEqual(sf.voice, { engine: 'azure', name: 'zh-TW-HsiaoChenNeural', rate: '+10%' });
 });
 
+test('an azure voice takes a pitch and a spoken language', async () => {
+  const sf = await loadScenes(writeScene(`{ engine: 'azure', name: 'en-US-JennyMultilingualNeural', lang: 'zh-TW', pitch: '+5%' }`));
+  assert.deepEqual(sf.voice, { engine: 'azure', name: 'en-US-JennyMultilingualNeural', lang: 'zh-TW', pitch: '+5%' });
+});
+
+test('an azure HD voice takes a temperature from 0 to 1', async () => {
+  const sf = await loadScenes(writeScene(`{ engine: 'azure', name: 'zh-CN-Xiaochen:DragonHDFlashLatestNeural', temperature: 0.1 }`));
+  assert.equal(sf.voice.temperature, 0.1);
+  for (const bad of ["'0.1'", '-0.1', '1.5', 'NaN']) {
+    await assert.rejects(loadScenes(writeScene(`{ engine: 'azure', name: 'zh-CN-Xiaochen:DragonHDFlashLatestNeural', temperature: ${bad} }`)),
+      /voice\.temperature must be a number from 0 to 1/);
+  }
+});
+
 test('a voice that is neither azure nor a command is rejected', async () => {
   await assert.rejects(loadScenes(writeScene(`{ engine: 'polly', name: 'x' }`)), /voice must be \{ engine: 'azure', name \} or \{ command: \[\.\.\.\] \}/);
   await assert.rejects(loadScenes(writeScene(`{ engine: 'azure' }`)), /voice\.name must be an Azure voice short name/);
   await assert.rejects(loadScenes(writeScene(`{ engine: 'azure', name: 'zh-TW-HsiaoChenNeural', rate: 10 }`)), /voice\.rate must be a string/);
+  await assert.rejects(loadScenes(writeScene(`{ engine: 'azure', name: 'zh-TW-HsiaoChenNeural', pitch: 5 }`)), /voice\.pitch must be a string/);
+  await assert.rejects(loadScenes(writeScene(`{ engine: 'azure', name: 'en-US-JennyMultilingualNeural', lang: 'chinese' }`)), /voice\.lang must be a locale/);
   await assert.rejects(loadScenes(writeScene(`{ command: ['say', 'hi'] }`)), /voice\.command must be an array of strings that writes to \{out\}/);
 });
 
@@ -130,8 +146,46 @@ test('pronounce must map words to what the voice says', async () => {
   await assert.rejects(loadScenes(file), /pronounce must map each word to non-empty text/);
 });
 
+test('a pronounce entry may mark a reading, checked when the scene file loads', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'tv-scenes-'));
+  const ok = join(dir, 'ok.scenes.mjs');
+  writeFileSync(ok, `export default { name: 'ok', site: { baseUrl: 'http://x' }, pronounce: { 9851: '九八五{一|yi 1}' },
+    scenes: [{ title: 't', sentences: [{ say: 'PR 9851' }] }] };`);
+  assert.deepEqual((await loadScenes(ok)).pronounce, { 9851: '九八五{一|yi 1}' });
+  const bad = join(dir, 'bad.scenes.mjs');
+  writeFileSync(bad, `export default { name: 'bad', site: { baseUrl: 'http://x' }, pronounce: { 9851: '九八五{一|yi}' },
+    scenes: [{ title: 't', sentences: [{ say: 'PR 9851' }] }] };`);
+  await assert.rejects(loadScenes(bad), /pronounce 9851: \{一\|yi\}: the reading must be pinyin syllables/);
+});
+
 test('a pronounce entry may start with punctuation, to fix a word only where it follows that mark', () => {
   const cues = buildCues({ pronounce: { '，AI': '，A I' }, scenes: [{ title: 't', sentences: [{ say: '請 AI 先看，AI 再改。' }] }] });
   assert.equal(cues[0].spoken, '請 AI 先看，A I 再改。');
   assert.equal(cues[0].text, '請 AI 先看，AI 再改');
+});
+
+test('buildCues applies the voice pronounce map under the scene map', () => {
+  const sf = { pronounce: { 9851: '九八五一' }, scenes: [{ title: 't', sentences: [{ say: '打開 9851，AI 會回答。' }] }] };
+  const [cue] = buildCues(sf, { command: ['say', '{out}.aiff'], pronounce: { '，AI': '。AI' } });
+  assert.equal(cue.spoken, '打開 九八五一。AI 會回答。');
+  assert.equal(cue.text, '打開 9851，AI 會回答');
+});
+
+test('on the same word the scene pronounce wins over the voice', () => {
+  const sf = { pronounce: { '，AI': '，A I' }, scenes: [{ title: 't', sentences: [{ say: '好，AI 來。' }] }] };
+  assert.equal(buildCues(sf, { pronounce: { '，AI': '。AI' } })[0].spoken, '好，A I 來。');
+});
+
+test('voice.pronounce is checked like the scene pronounce', () => {
+  assert.match(voiceProblems({ engine: 'azure', name: 'zh-TW-HsiaoChenNeural', pronounce: { AI: '' } }).join(), /voice\.pronounce must map/);
+  assert.match(voiceProblems({ command: ['say', '{out}.aiff'], pronounce: { 9851: '九八五{一|yi}' } }).join(), /voice\.pronounce 9851:/);
+  assert.deepEqual(voiceProblems({ command: ['say', '{out}.aiff'], pronounce: { '，AI': '。AI' } }), []);
+});
+
+test('a voice fix never takes a word away from an overlapping scene fix', () => {
+  const voice = { pronounce: { '，AI': '。AI' } };
+  const ai = { pronounce: { AI: '誒哎' }, scenes: [{ title: 't', sentences: [{ say: '請 AI 看，AI 再改。' }] }] };
+  assert.equal(buildCues(ai, voice)[0].spoken, '請 誒哎 看，誒哎 再改。');
+  const phrase = { pronounce: { 'AI 會': 'A I 會' }, scenes: [{ title: 't', sentences: [{ say: '好，AI 會回答。' }] }] };
+  assert.equal(buildCues(phrase, voice)[0].spoken, '好，A I 會回答。');
 });

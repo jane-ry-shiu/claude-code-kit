@@ -1,6 +1,7 @@
 const mode = process.env.DEMO_MODE || 'ok';
 const sine = { command: ['ffmpeg', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'sine=d=1.2', '{out}.aiff'] };
 const azure = { engine: 'azure', name: 'zh-TW-HsiaoChenNeural' };
+const voices = { azure, none: undefined };
 
 export default {
   name: 'demo-video',
@@ -13,7 +14,8 @@ export default {
   start: '/',
   viewport: '1280x720',
   scale: 1,
-  voice: process.env.DEMO_VOICE === 'azure' ? azure : sine,
+  // DEMO_VOICE=none leaves voice out, so a run takes Meijia (draft) or the personal final voice (--final).
+  voice: process.env.DEMO_VOICE in voices ? voices[process.env.DEMO_VOICE] : sine,
   scenes: [
     {
       title: '示範',

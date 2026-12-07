@@ -1,7 +1,9 @@
 #!/usr/bin/env node
-// Usage: PLAYWRIGHT_CORE=<dir with node_modules/playwright-core> node make-video.mjs <scene file> <out dir> [--voice mac]
+// Usage: PLAYWRIGHT_CORE=<dir with node_modules/playwright-core> node make-video.mjs <scene file> <out dir> [--final]
 // Voices every cue, records the scenes headless through os-screen-capture's harness, mixes the voice in at the times
-// the subtitles appeared, and writes <out>/<name>.mp4, cues.json, report.json and frames/scene-<i>.png.
+// the subtitles appeared, and writes <out>/<name>-draft.mp4 (or <name>.mp4 with --final), cues.json, report.json and
+// frames/scene-<i>.png. Without --final the run is the free draft (Meijia); --final uses the scene's voice or the
+// personal final voice (see final-voice.mjs).
 import { spawn, execFile, execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
@@ -11,6 +13,7 @@ import { promisify } from 'node:util';
 import { loadScenes, buildCues } from './lib/scenes.mjs';
 import { voiceCue, durationOf, chooseVoice, describeVoice, isAzureVoice } from './lib/voice.mjs';
 import { azureCredentials } from './lib/azure-voice.mjs';
+import { finalVoicePath, loadFinalVoice } from './lib/final-voice.mjs';
 import { holdSeconds } from './lib/guard.mjs';
 import { setupStepSource, recordStepSource, recordCues } from './lib/steps.mjs';
 import { mixArgs, markTimes } from './lib/mix.mjs';
@@ -117,32 +120,28 @@ async function recordWithHarness(sf, cues, out) {
   }
 }
 
-/** `<scene file> <out dir> [--voice mac]` in any order of flag; null when the arguments do not fit. */
+/** `<scene file> <out dir> [--final]` in any order; null when the arguments do not fit. */
 export function parseCli(argv) {
   const positional = [];
-  let voice;
-  for (let i = 0; i < argv.length; i += 1) {
-    const a = argv[i];
-    if (a === '--voice') {
-      if (i + 1 >= argv.length) return null;
-      voice = argv[i += 1];
-    } else if (a.startsWith('--voice=')) voice = a.slice('--voice='.length);
+  let final = false;
+  for (const a of argv) {
+    if (a === '--final') final = true;
     else if (a.startsWith('-')) return null;
     else positional.push(a);
   }
   if (positional.length !== 2) return null;
-  return { scenePath: positional[0], outDir: positional[1], voice };
+  return { scenePath: positional[0], outDir: positional[1], final };
 }
 
-export async function makeVideo(scenePath, outDir, { voice: voiceOverride } = {}) {
+export async function makeVideo(scenePath, outDir, { final = false } = {}) {
   const sf = await loadScenes(scenePath);
-  const voice = chooseVoice(sf.voice, voiceOverride);
+  const voice = chooseVoice({ final, sceneVoice: sf.voice, loadFinal: () => loadFinalVoice(finalVoicePath()) });
   const azure = isAzureVoice(voice) ? azureCredentials() : undefined;
   const out = resolve(outDir);
   const voiceDir = join(out, 'voice');
   mkdirSync(voiceDir, { recursive: true });
-  console.error('voice', describeVoice(voice));
-  const cues = buildCues(sf);
+  console.error('mode', final ? 'final' : 'draft', '- voice', describeVoice(voice));
+  const cues = buildCues(sf, voice);
   for (const [i, c] of cues.entries()) {
     c.wav = join(voiceDir, `c${String(i).padStart(3, '0')}.wav`);
     c.dur = await voiceCue(c.spoken, c.wav, voice, { azure, cacheDir: join(voiceDir, 'cache') });
@@ -154,7 +153,7 @@ export async function makeVideo(scenePath, outDir, { voice: voiceOverride } = {}
 
   const times = markTimes(result.rec);
   if (times.length !== cues.length) throw new Error(`recorder logged ${times.length} subtitles for ${cues.length} cues`);
-  const mp4 = join(out, `${sf.name}.mp4`);
+  const mp4 = join(out, `${sf.name}${final ? '' : '-draft'}.mp4`);
   const recordedDuration = await streamDuration(result.rec.mp4, 'v:0');
   await run('ffmpeg', mixArgs(result.rec.mp4, cues.map((c, i) => ({ wav: c.wav, t: times[i] })), mp4, recordedDuration));
 
@@ -168,6 +167,7 @@ export async function makeVideo(scenePath, outDir, { voice: voiceOverride } = {}
   writeFileSync(join(out, 'cues.json'), JSON.stringify(cues.map((c, i) => ({ scene: c.scene, sentence: c.sentence, text: c.text, start: times[i], dur: c.dur })), null, 1));
   const report = {
     mp4,
+    mode: final ? 'final' : 'draft',
     duration: await streamDuration(mp4, 'v:0'),
     audioDuration: await streamDuration(mp4, 'a:0'),
     voice: describeVoice(voice),
@@ -183,10 +183,11 @@ export async function makeVideo(scenePath, outDir, { voice: voiceOverride } = {}
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const cli = parseCli(process.argv.slice(2));
   if (!cli) {
-    console.error('usage: PLAYWRIGHT_CORE=<dir> node make-video.mjs <scene file> <out dir> [--voice mac]');
+    console.error('usage: PLAYWRIGHT_CORE=<dir> node make-video.mjs <scene file> <out dir> [--final]');
+    console.error('A run without --final is the free draft (Meijia); --final uses the scene\'s voice or your personal final voice.');
     process.exit(2);
   }
-  makeVideo(cli.scenePath, cli.outDir, { voice: cli.voice }).then(
+  makeVideo(cli.scenePath, cli.outDir, { final: cli.final }).then(
     (r) => { console.log(JSON.stringify(r, null, 1)); },
     (e) => { console.error(e.message); process.exit(1); },
   );

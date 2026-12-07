@@ -31,26 +31,34 @@ directory whose `node_modules` has `playwright-core` — any project checkout wi
 2. **Write the scene file** (shape and an example: [references/scene-file.md](references/scene-file.md)). One sentence =
    what is said + the action done while it is said. Only read-only actions: no Submit, Save, Delete, Register, Sign
    out, theme or settings changes.
-3. **Run it** from this skill's directory:
+3. **Record the draft** from this skill's directory:
    `PLAYWRIGHT_CORE=<dir> node scripts/make-video.mjs <scene file> <out dir>` (out dir in scratch, never a tracked
-   path). Voiced sentences are kept in `<out dir>/voice/cache`, keyed by voice and text: rerunning into the same out
-   dir voices only sentences that changed. Delete that folder to voice everything again (for example after editing a
+   path). A run without `--final` is the free draft: it voices with Meijia (or with a local `command` voice the scene
+   file names) and never spends paid characters, even when the scene file names an Azure voice. Voiced sentences are kept in `<out dir>/voice/cache`, keyed by voice and text: rerunning into the same out
+   dir voices only sentences that changed. Every sentence is then leveled to the same loudness (-20 LUFS), so a take an engine returns quieter or louder than the rest does not stand out. A take with a stray sound after its last word (HD voices add one now and then; it is heard as a pop between sentences) is voiced again, twice at most, cached takes included; if every take has one, the log names the sentence to listen to. Delete that folder to voice everything again (for example after editing a
    custom voice command's script). The run lasts as long as the video plus a few minutes, so start it as a background command and wait for it
    to finish; a foreground command's timeout would kill it halfway. It voices, records, mixes, and writes
-   `<name>.mp4`, `cues.json`, `report.json`, `frames/scene-<i>.png`. Its log has one line per cue as it goes,
+   `<name>-draft.mp4`, `cues.json`, `report.json`, `frames/scene-<i>.png`. Its log has one line per cue as it goes,
    `voice 12/93` while voicing and `record 40/120 scene 6` while recording, so the log's last line says where the run is.
-4. **Check before handing over** — every item, every time:
+4. **Check before showing it** — every item, every time, for the draft and the final alike:
    - View every `frames/scene-*.png` (taken 1.5 s after each scene's first subtitle): the right page, pointer on target,
      subtitle readable and inside the frame. To check another moment, take a frame at a cue's `start` from `cues.json`:
      `ffmpeg -ss <start + 1> -i <mp4> -frames:v 1 -update 1 check.png`.
-   - `report.json`: `voice` is the voice the video was meant to have; `secretHits` all empty; `duration` and `audioDuration` within 0.3 s; `guardHosts` names every
+   - `report.json`: `mode` is `draft` or `final` as meant and `voice` is the voice the video was meant to have; `secretHits` all empty; `duration` and `audioDuration` within 0.3 s; `guardHosts` names every
      host whose writes were blocked (add an API host the site calls with `site.guardHosts`); `guardLog` lists writes the
      page tried and the guard blocked. Leave a blocked request blocked when the frames look right (view tracking,
      analytics). Add its path to `site.allowPost` only when it is a read the page needs and the frames show missing
      data or an error.
    - Fix the scene file and rerun on any failure. Never edit the mp4 by hand.
-5. **Hand over:** the mp4's full path, its length, and anything the guard blocked. Open it with
-   `open -a "QuickTime Player" <mp4>` (never the default player, which is Apple Music for audio).
+5. **Show the owner the draft and wait for their approval:** the draft's full path, its length, and anything the guard
+   blocked. Open it with `open -a "QuickTime Player" <mp4>` (never the default player, which is Apple Music for audio).
+   Fix the scene file and record the draft again for every remark. Never run `--final` before the owner approves the
+   draft: the final is where paid characters are spent.
+6. **Record the final:** the same command with `--final`, into the same out dir. It uses the scene file's `voice`,
+   else your [personal final voice](#azure-voice), else Meijia, and writes `<name>.mp4`. It records the whole video
+   again, because each subtitle is held as long as its sentence is spoken and a new voice changes every length. Repeat
+   step 4's checks.
+7. **Hand over** the final the same way as the draft.
 
 ## Screen effects
 
@@ -81,9 +89,8 @@ then rerun. Sites without sign-in leave `cookieSource` out.
 
 ## Azure voice
 
-`voice: { engine: 'azure', name: 'zh-TW-HsiaoChenNeural' }` in the scene file voices the whole video with that Azure
-neural voice (`rate: '+10%'` speeds it up). Each person uses their own Speech resource (Azure portal → Speech service,
-pricing tier Free F0 = 500 000 characters a month; a 2-minute video is about 1 000). Store its key and region once:
+An Azure voice is for the final only; the draft is always free. Each person uses their own Speech resource (Azure
+portal → Speech service). Store its key and region once:
 
 ```bash
 ~/claude-code-kit/bin/kit-secret set AZURE_SPEECH_KEY      # KEY 1 from Keys and Endpoint
@@ -92,8 +99,58 @@ pricing tier Free F0 = 500 000 characters a month; a 2-minute video is about 1 0
 
 Without claude-code-kit, export both names in the shell instead. Never put the key in a scene file or a message.
 
-Any Azure failure (no key, wrong key or region, quota used up, network) stops the run before recording and says why.
-It never switches voice by itself: a series keeps one voice. To voice with Meijia anyway, rerun with `--voice mac`.
+**Your personal final voice.** Write the voice you use for every final once, in
+`~/.config/narrated-web-video-maker/final-voice.json` (or the file `NARRATED_VIDEO_FINAL_VOICE` names). It holds one
+voice object, written and checked like a scene file's `voice`; a broken file stops a final run and says what is wrong,
+and never blocks a draft. A scene file's own `voice` overrides it. For example:
+
+```json
+{ "engine": "azure", "name": "zh-CN-Xiaochen:DragonHDFlashLatestNeural", "rate": "+15%", "temperature": 0.1 }
+```
+
+A voice may carry its own `pronounce` for its quirks (the default Meijia voice's `，AI` fix is built in that way); the
+scene file's `pronounce` keeps the fixes for the video's own words. The scene file's map is applied first and the
+voice's map to what is left, so a scene fix always wins. Editing a voice's `pronounce` re-voices only the sentences
+whose spoken text changes.
+
+**Settings and what to watch for.**
+- `name` is a voice short name, e.g. `zh-TW-HsiaoChenNeural`; `rate: '+10%'` speeds it up, `pitch: '+5%'` raises it.
+  A multilingual voice reads mixed Chinese and English more naturally; give it `lang: 'zh-TW'` so the Chinese is
+  spoken as Taiwanese Mandarin, e.g. `{ engine: 'azure', name: 'en-US-JennyMultilingualNeural', lang: 'zh-TW' }`.
+- HD voices (`…:DragonHD…`) vary from take to take on purpose; `temperature: 0.1` (0–1, Azure's default 1) keeps them
+  steadier and, on Xiaochen HD Flash, gave fewer stray sounds at sentence ends. `rate` works on HD Flash, though
+  Azure does not document prosody for HD voices.
+- Azure ignores what a voice does not support without an error, so listen after changing a setting.
+- A `Latest` model can change without notice: listen to a sentence again before a final after a few weeks.
+- A take with a stray sound after its last word is voiced again (step 3), so a final can use up to 3 requests a
+  sentence.
+
+**Usage.** Azure bills characters: each Chinese character counts as 2, and the SSML markup around each sentence counts
+too. A 2-minute video is about 1 500 characters, up to 3 times that with retakes; measured: a 93-sentence, 9:45 video
+used about 7 450. Free F0 gives 500 000 characters a month and 20 requests a minute; its price list names Neural
+voices only, and whether HD voices draw from the free allowance is not documented. The run does not check the
+allowance: a final voices every sentence before recording, so an Azure refusal stops it before recording, and the
+sentences already voiced stay cached for the next run.
+
+**Checking what is used.** Azure shows characters used, never what is left: subtract from 500 000 yourself. The
+Speech key cannot read it; it takes the Azure CLI signed in to the account that owns the resource
+(`brew install azure-cli`; the owner runs `az login` themselves, since it opens a browser). List the Speech resources,
+then add up the month's Synthesized Characters for the one in use (more than one listed: ask which):
+
+```bash
+az cognitiveservices account list --query "[?kind=='SpeechServices'].[name, sku.name, id]" -o tsv
+az monitor metrics list --resource '<id>' --metric SynthesizedCharacters --aggregation Total --interval P1D \
+  --start-time "$(date -u +%Y-%m-01T00:00:00Z)" --end-time "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+  --query "value[0].timeseries[0].data[?total>\`0\`].{day:timeStamp,total:total}" -o table
+```
+
+Give both times: with `--start-time` alone the CLI reads one hour and returns nothing. Days with no use are left out.
+The Azure portal shows the same figure: the Speech resource → Monitoring → Metrics → Synthesized Characters, Sum,
+this month. The metric trails a run by a few minutes. Not checked: whether it counts a Chinese character as 2 the way
+billing does, and on which day the free allowance resets.
+
+Any Azure failure (no key, wrong key or region, quota used up, network) stops the run and says why. It never switches
+voice by itself: a series keeps one voice. For a Meijia video, run again without `--final`.
 
 ## What is masked
 
@@ -108,7 +165,7 @@ whose purpose is to display a secret (token or key management) unless the owner 
 |---|---|
 | One idea per sentence, 繁體中文, UI labels exactly as on screen (「Kind」, 「Filter」) | The viewer matches words to the screen |
 | Write English the way it is read, split into words with capitals: `shipping backend API` not `shipping-backend-api`, `Open API` not `openapi`, `Read Me` not `README` | Subtitle = speech; the voice reads hyphens, run-together words and all-caps names oddly (owner listened: `Open API` and `Read Me` sound right) |
-| A word the voice still reads wrong (a number read as a quantity, an acronym read as one word) goes in the scene file's `pronounce`, e.g. `9851: '九八五一'`; the subtitle keeps `9851` | Subtitle = speech for the eye; only the voice needs the spelled-out form |
+| A word the voice still reads wrong (a number read as a quantity, an acronym read as one word) goes in the scene file's `pronounce`, e.g. `9851: '九八五一'`; the subtitle keeps `9851`. With an Azure voice a character read with the wrong reading (一 read as 腰, a 破音字) takes its pinyin in braces: `'九八五{一|yi 1}'` | Subtitle = speech for the eye; only the voice needs the spelled-out form |
 | Keep the action inside the sentence that describes it | The action starts with that sentence's first cue |
 | Let long pages scroll smoothly (`page.evaluate` + `scrollTo({ behavior: 'smooth' })`) | A jump hides where the content is |
 | Keep what a sentence points at above the subtitle: scroll it up; when the page is already at its bottom, set the sentence's `captionAt: 'top'` | The subtitle covers the bottom of the frame; the viewer cannot read what is under it |
@@ -118,8 +175,8 @@ whose purpose is to display a secret (token or key management) unless the owner 
 
 | Symptom | Fix |
 |---|---|
-| `no Azure Speech AZURE_SPEECH_KEY` / `Azure rejected the key or region` | Store or fix the key and region ([Azure voice](#azure-voice)), or rerun with `--voice mac` |
-| `Azure quota or rate limit reached` | Free tier: 20 requests a minute and a monthly allowance. Rerun into the same out dir (voiced sentences are cached); failing again means the month is used up: wait, or rerun with `--voice mac` |
+| `no Azure Speech AZURE_SPEECH_KEY` / `Azure rejected the key or region` | Store or fix the key and region ([Azure voice](#azure-voice)), or run without `--final` for a Meijia video |
+| `Azure quota or rate limit reached` | Free tier: 20 requests a minute and a monthly allowance. Rerun into the same out dir (voiced sentences are cached); failing again means the month is used up ([check what is used](#azure-voice)): wait, or run without `--final` for a Meijia video |
 | `voice engine gave no result within 30 s, twice, for "…"` | The voice command hung on that sentence twice. Rerun into the same out dir: voiced sentences are cached, so only that one is voiced again |
 | `do must be an arrow function` | Actions are serialized; write `do: async (page, h) => { … }`, use only `page` and `h` |
 | `scene X sentence Y: … Timeout 30000ms exceeded` on a gesture that only points | Give pointing targets `{ timeout: 5000 }` and `.catch(() => null)`; keep the default wait only for clicks the next sentence depends on |
@@ -128,7 +185,7 @@ whose purpose is to display a secret (token or key management) unless the owner 
 | Pointer lands in the wrong place | `h.glide(x, y)` and `{ x, y }` targets are CSS px of the viewport (default 1600×900), not video pixels; prefer selectors |
 | A subtitle runs long or splits oddly | Shorten the sentence or add a comma where the break should go |
 | Voice and pointer out of step | The action is in the wrong sentence; move it |
-| Meijia says `AI` as one syllable (哎) right after a comma (`，AI`; a half-width comma sounds identical), though `請 AI` sounds right | `pronounce: { '，AI': '。AI' }`: voiced as a new sentence, AI sounds right (`A I` came out as 痾哎); the subtitle keeps the comma |
+| Meijia says `AI` as one syllable (哎) right after a comma (`，AI`; a half-width comma sounds identical), though `請 AI` sounds right | Built into the default voice (`，AI` and `,AI` with no space are voiced as `。AI`, a new sentence; `A I` came out as 痾哎), so scene files that use the default no longer need it; the subtitle keeps the comma. A scene `command` voice that runs Meijia (another rate, say) needs `pronounce: { '，AI': '。AI' }` on that voice. Other voices read `，AI` as written |
 | `guardLog` lists a POST the page needs to show data | It is a read endpoint: add its path pattern to `site.allowPost`, then rerun |
 | A folder in GitHub's left file tree changes the address but never opens | The tree loads folders with `POST /<owner>/<repo>/_file_tree`, a read: add `'^/<owner>/<repo>/_file_tree$'` to `site.allowPost` |
 | The page shows an error toast in the video | A needed read was blocked (see above) or the session expired (sign in again) |
