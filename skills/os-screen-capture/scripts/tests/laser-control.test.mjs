@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createLaser, boxOf, PARK } from '../laser-control.mjs';
+import { createLaser, boxOf, restBeside, PARK } from '../laser-control.mjs';
 import { foregroundLaser } from '../record.mjs';
 import { LASER } from '../laser-model.mjs';
 
@@ -58,7 +58,7 @@ test('a move sleeps for its path duration and starts where the laser is', async 
   const ev = log.find((e) => e.type === 'laser-path');
   assert.deepEqual(ev.pts[0], { x: 0, y: 0 });
   assert.deepEqual(ev.pts.at(-1), { x: 400, y: 0 });
-  assert.equal(ev.trail, true);
+  assert.equal(ev.trail, false);
   const slept = log.find((e) => e.sleep !== undefined).sleep;
   assert.ok(Math.abs(slept - (ev.pts.length - 1) * LASER.step * 1000) < 1e-6);
 });
@@ -75,11 +75,12 @@ test('click while on clicks the page at the point and logs a laser click', async
   assert.deepEqual(log.at(-1), { mouse: 'move', x: PARK.x, y: PARK.y });
 });
 
-test('move without trail logs trail:false', async () => {
+test('a plain move leaves a trail only when asked to', async () => {
   const { laser, log } = rig();
   await laser.on({ x: 0, y: 0 });
-  await laser.move({ x: 50, y: 0 }, { trail: false });
-  assert.equal(log.find((e) => e.type === 'laser-path').trail, false);
+  await laser.move({ x: 50, y: 0 });
+  await laser.move({ x: 90, y: 0 }, { trail: true });
+  assert.deepEqual(log.filter((e) => e.type === 'laser-path').map((e) => e.trail), [false, true]);
 });
 
 test('on while on moves; off while off does nothing', async () => {
@@ -119,6 +120,34 @@ test('underline and circle move to the gesture start, then draw it', async () =>
   assert.deepEqual(paths[0].pts.at(-1), paths[1].pts[0]);
   await laser.circle({ x: 100, y: 100, width: 200, height: 20 }, { loops: 1 });
   assert.equal(log.filter((e) => e.type === 'laser-path').length, 4);
+});
+
+test('only the gesture leaves a trail, not the way to it', async () => {
+  const { laser, log } = rig();
+  await laser.on({ x: 0, y: 0 });
+  await laser.underline({ x: 100, y: 100, width: 200, height: 20 });
+  await laser.circle({ x: 100, y: 100, width: 200, height: 20 });
+  assert.deepEqual(log.filter((e) => e.type === 'laser-path').map((e) => e.trail), [false, true, false, true]);
+});
+
+test('an underline from a rest beside the line goes under the text and comes back to the rest', async () => {
+  const { laser, log } = rig();
+  const rest = { x: 600, y: 110 };
+  await laser.on(rest);
+  log.length = 0;
+  await laser.underline({ x: 100, y: 100, width: 200, height: 20 });
+  const paths = log.filter((e) => e.type === 'laser-path');
+  assert.deepEqual(paths.map((e) => e.trail), [false, true, false]);
+  assert.deepEqual(paths[0].pts[0], rest);
+  assert.deepEqual(paths[2].pts.at(-1), rest);
+  for (const q of paths.flatMap((e) => e.pts).filter((v) => v.x < 575)) assert.ok(q.y > 116, `crosses the text at ${q.x},${q.y}`);
+});
+
+test('restBeside: just right of the last text line, inside the viewport, null without text', () => {
+  const rects = [{ x: 10, y: 10, width: 500, height: 20 }, { x: 10, y: 40, width: 80, height: 20 }, { x: 90, y: 42, width: 30, height: 16 }, { x: 120, y: 40, width: 0, height: 20 }];
+  assert.deepEqual(restBeside(rects, 1600), { x: 145, y: 50 });
+  assert.equal(restBeside([{ x: 0, y: 0, width: 1595, height: 20 }], 1600).x, 1588);
+  assert.equal(restBeside([], 1600), null);
 });
 
 test('foreground h.laser throws the background-only error', async () => {

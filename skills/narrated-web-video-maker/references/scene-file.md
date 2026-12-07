@@ -54,15 +54,19 @@ a selector matches gets a mark and the call waits for all the swipes, so use exa
 - `h.clearEffects()` — wipes the highlighter away (it shrinks back to its left edge over 400 ms) or fades the spotlight out (300 ms) and returns after the exit (the script's
   「（收掉螢光筆）」). They go the same way on a new highlight or spotlight and at the start of the next scene (not the
   first); a scroll or navigation removes them at once. The laser is unaffected. A target that never becomes visible, or has no text to mark, throws and fails the run.
-- `h.laser.on(target)` — dot glides there, then the laser takes over. `h.laser.move(target, { speed, trail })` (speed in
-  px/s, default 1300; `trail: false` leaves none; the trail lasts 0.15 s, so a fast move leaves a longer streak than a slow one). `h.laser.underline(target, { passes })` (default 3) and
-  `h.laser.circle(target, { loops })` (default 3) take an element or a box `{ x, y, width, height }`.
-  `h.laser.off()` — the laser fades and the dot reappears where the laser stopped; only this turns it off, so presentation scenes keep
+- `h.laser.on(target)` — dot glides there, then the laser takes over. `h.laser.move(target, { speed })` (average px/s,
+  default 800, easing in and out; no trail). Given an element, both rest 25 px right of the end of its text; given a
+  point `{ x, y }`, exactly there, so for a slide drawn as a picture pass the line's end plus 25 px, at mid-height.
+- `h.laser.underline(target, { passes })` (default 4) and `h.laser.circle(target, { loops })` (default 3) are quick and
+  leave a short trail. They take an element or a box `{ x, y, width, height }`: pass the box of the few words or the
+  number, not of the whole line. An underline started from the rest at the end of the same line runs below the text
+  and returns to that rest.
+- `h.laser.off()` — the laser fades and the dot reappears where the laser stopped; only this turns it off, so presentation scenes keep
   it across scene ends. While on, `h.glide` moves it and `h.click` clicks under it with a small red ripple.
 
 ```js
 do: async (page, h) => { await h.laser.on(page.getByText('Backstage').first()); }
-do: async (page, h) => { await h.laser.underline(page.getByText('Software Catalog').first()); }
+do: async (page, h) => { await h.laser.move({ x: 996, y: 476 }); await h.laser.underline({ x: 144, y: 459, width: 214, height: 34 }); }
 do: async (page, h) => { await h.laser.circle({ x: 900, y: 300, width: 200, height: 40 }, { loops: 2 }); }
 do: async (page, h) => { await page.keyboard.press('ArrowRight'); }
 do: async (page, h) => { await h.laser.off(); }

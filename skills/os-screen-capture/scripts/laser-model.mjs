@@ -9,28 +9,33 @@ export const LASER = {
   // (a thin tail, not a translucent one: overlapping translucent segments made beads); laid on the frame at `alpha`
   // with a `glow` px blur of glowRgba
   trail: { fade: 0.15, rgb: [235, 0, 0], w0: 0.5, w1: 3, alpha: 0.5, glow: 5, glowRgba: [255, 0, 0, 0.6] },
-  // the trail is a window of time, so its length follows speed (1300 px/s leaves about 195 px, a slow move a short one)
+  // the trail is a window of time, so its length follows speed. Only gestures draw one; a plain move leaves none.
   rippleRgb: [235, 35, 35],
   ripple: { r: 7.2 }, // starting radius of the click ring; it grows by RIPPLE.grow, so its largest is half the dot's
   onPause: 0.3, // seconds the dot rests at the point before it turns into the laser
   offFade: 0.5,
   step: 0.016, // seconds between path points
-  speed: 1300, // px/s of a plain move
+  speed: 800, // px/s of a plain move, averaged over its ease in and out
+  minMove: 0.25, // seconds; a short move is never a jump
 };
 
 const pt = (x, y) => ({ x, y });
 
-// Straight line at a steady speed. The remainder is folded into the last segment instead of adding a point, so the
-// path takes floor(distance / (speed * step)) steps and spacing never drops below speed * step.
+// Straight line that eases in and out, the way someone explaining moves a pointer; `speed` is the average.
 export const linePath = (from, to, speed = LASER.speed) => {
   const dist = Math.hypot(to.x - from.x, to.y - from.y);
-  const n = Math.floor(dist / (speed * LASER.step) + 1e-9);
-  if (n < 1) return dist === 0 ? [pt(from.x, from.y)] : [pt(from.x, from.y), pt(to.x, to.y)];
-  const out = [];
-  for (let i = 0; i < n; i += 1) out.push(pt(from.x + (to.x - from.x) * i * speed * LASER.step / dist, from.y + (to.y - from.y) * i * speed * LASER.step / dist));
-  out.push(pt(to.x, to.y));
-  return out;
+  if (dist === 0) return [pt(from.x, from.y)];
+  const n = Math.max(2, Math.round(Math.max(dist / speed, LASER.minMove) / LASER.step));
+  return Array.from({ length: n + 1 }, (_, i) => {
+    if (i === n) return pt(to.x, to.y);
+    const e = (1 - Math.cos(Math.PI * i / n)) / 2;
+    return pt(from.x + (to.x - from.x) * e, from.y + (to.y - from.y) * e);
+  });
 };
+
+// From a rest beside a line to a point under it: drop below the text within 20 px, then run along underneath.
+export const underPath = (from, to, speed = LASER.speed) => linePath(from, to, speed)
+  .map((p) => pt(p.x, from.y + (to.y - from.y) * Math.min(1, Math.abs(p.x - from.x) / 20)));
 
 // A hand-held laser never runs the same line twice: a tremor under 1 px, sum of two sines per axis, random phases.
 const hand = (rnd) => {
@@ -43,17 +48,18 @@ const hand = (rnd) => {
   return { r, shake };
 };
 
-// Back-and-forth strokes 3 px under the box, alternating ends; each pass eases in and out over 260-380 ms.
-export const underlinePath = (box, { passes = 3 } = {}, rnd = Math.random) => {
+// Back-and-forth strokes 3 px under the box, alternating ends; each pass eases in and out over 220-320 ms. An even
+// number of passes ends where it started.
+export const underlinePath = (box, { passes = 4, fromRight = false } = {}, rnd = Math.random) => {
   const { r, shake } = hand(rnd);
   const base = box.y + box.height + 3;
   const out = [];
   let t = 0;
-  let from = pt(box.x + r(-8, 2), base + r(-1.5, 1.5));
+  let from = pt(fromRight ? box.x + box.width + r(-6, 10) : box.x + r(-8, 2), base + r(-1.5, 1.5));
   for (let k = 0; k < passes; k += 1) {
-    const right = k % 2 === 0;
+    const right = (k % 2 === 0) !== fromRight;
     const to = pt(right ? box.x + box.width + r(-6, 10) : box.x + r(-10, 6), base + r(-2.5, 2.5));
-    const n = Math.max(2, Math.round(r(260, 380) / (LASER.step * 1000)));
+    const n = Math.max(2, Math.round(r(220, 320) / (LASER.step * 1000)));
     const bow = r(-3, 3);
     for (let i = k ? 1 : 0; i <= n; i += 1) {
       const e = (1 - Math.cos(Math.PI * (i / n))) / 2;
@@ -75,7 +81,7 @@ export const circlePath = (box, { loops = 3 } = {}, rnd = Math.random) => {
   const RX = box.width / 2 + 16;
   const RY = box.height / 2 + 10;
   const a0 = r(-0.35, 0.35);
-  const n = Math.round(r(380, 480) * loops / (LASER.step * 1000));
+  const n = Math.round(r(320, 410) * loops / (LASER.step * 1000));
   const out = [];
   for (let i = 0; i <= n; i += 1) {
     const u = i / n;
