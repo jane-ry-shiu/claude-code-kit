@@ -79,6 +79,15 @@ Three effects help the viewer find the subject on a busy screen; each is one cal
   and stays there until the talk reaches another line; underline a few words, circle one number or picture part. While the laser is on there is no dot, and a click shows a
   small red ripple. Change slides with keys (`page.keyboard.press('ArrowRight')`). Needs the background recorder, which this
   skill uses.
+- Where the yellow dot rests while it points, the same side all through the video
+  (code: [scene-file.md](references/scene-file.md)):
+
+  | The sentence names | The dot's centre rests |
+  |---|---|
+  | a line of text, a heading, a table cell | 25 px right of the last character, at mid-height |
+  | a framed part of a picture | 25 px right of the frame, at mid-height |
+  | either of these, with other text or an icon close on its right | to the lower right, as near as it fits without covering anything; a narrow table cell: 16 px right and 4 px down |
+  | a number badge on a screenshot | on the number |
 
 ## Signing in
 

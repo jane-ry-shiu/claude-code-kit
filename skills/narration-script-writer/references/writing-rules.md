@@ -83,6 +83,9 @@ Marks go in the same brackets: 「（螢光筆標出 owner 和 system 兩行）�
   has no laser action, and the laser stays where it is:
   `10. 第二個是別人重現不出來。（雷射筆移到第二條句尾）`
   `11. 請同事幫忙看，他的帳號和資料跟我不一樣，看到的畫面也就不一樣。`
+- **The yellow dot rests the same way on demo pages**: just right of the text or frame being talked about, or to its
+  lower right, covering no text: 「（指標停在標題右邊）」, 「（指標移到紅框右側）」. Only a sentence about the numbers on a
+  screenshot puts the dot on the number: 「（指標移到編號 2 上）」.
 - **A laser underline covers a few key words inside one line; a circle covers one number or one part of a picture.** Use
   one where the sentence stresses exactly that. Titles and whole lines get the resting laser. Most slides need no
   underline or circle.

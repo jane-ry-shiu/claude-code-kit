@@ -28,7 +28,18 @@ An ES module whose default export describes one video. `make-video.mjs` checks i
   or a point `{ x, y }`; the pointer glides there and clicks.
 - `h.glide(x, y)` — move the pointer without clicking (point at something while it is described). To point at an
   element: `const b = await locator.boundingBox({ timeout: 5000 }).catch(() => null); if (b) await h.glide(...)` — a
-  missing pointing target then skips the gesture instead of failing the whole video after 30 s.
+  missing pointing target then skips the gesture instead of failing the whole video after 30 s. Where the dot rests:
+  SKILL.md, Screen effects. A heading, cell or list item is usually far wider than its text, so measure the text:
+
+  ```js
+  do: async (page, h) => {
+    const t = await page.locator('main h1').evaluate((el) => {
+      const g = document.createRange(); g.selectNodeContents(el);
+      const q = g.getBoundingClientRect(); return { x: q.right, y: q.top + q.height / 2 };
+    }, null, { timeout: 5000 }).catch(() => null);
+    if (t) await h.glide(t.x + 25, t.y);
+  }
+  ```
 - `page.keyboard.press('Escape')` — press a key. (`h.key` also draws a 「按鍵：…」 label on the video, which is not
   narration; use it only when the key itself is the lesson.)
 - `page.keyboard.type('shipping', { delay: 150 })` — type visibly.
