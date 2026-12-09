@@ -72,7 +72,7 @@ How each consumer gets them:
 | Teams notifications | `skills/teams-notify/references/targets.json` — git-ignored; the teams-notify skill creates it when you add a target |
 
 The review-done hook sends its card to the Teams target named by
-`REVIEW_NOTIFY_ALIAS` (default `jane-pr`). Without a matching target it only
+`REVIEW_NOTIFY_ALIAS` (default `ai-auto-notify`). Without a matching target it only
 logs and does nothing.
 
 On Linux or without a Keychain, export the same names in your shell instead.

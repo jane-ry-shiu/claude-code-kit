@@ -43,7 +43,7 @@ REVIEW_WRITE_TOOL = "mcp__github__pull_request_review_write"
 ADD_COMMENT_TOOL = "mcp__github__add_comment_to_pending_review"
 CLOSING_METHODS = ("delete_pending", "submit_pending")
 
-ALIAS = os.environ.get("REVIEW_NOTIFY_ALIAS", "jane-pr")
+ALIAS = os.environ.get("REVIEW_NOTIFY_ALIAS", "ai-auto-notify")
 DRY_RUN = os.environ.get("REVIEW_NOTIFY_DRY_RUN") == "1"
 MAX_REMEMBERED = 200
 
